@@ -128,17 +128,37 @@ bool mg::http::urlDecode(const std::string &str, std::string &result)
     return true;
 }
 
-std::string mg::urlEncode(const std::string &str)
+std::string mg::http::urlEncode(const std::string &input)
 {
-    std::ostringstream os;
-    for (auto &c : str)
+    const char hex[] = "0123456789ABCDEF";
+    std::vector<char> escaped(input.size() * 3 + 1); // Worst case size
+    const char *p = input.c_str();
+    char *q = escaped.data();
+
+    while (*p && (q - escaped.data() < static_cast<ptrdiff_t>(escaped.size() - 3)))
     {
-        if (isalnum(c) || c == '-' || c == '_' || c == '.' || c == '~')
-            os << c;
-        else
-            os << '%' << std::uppercase << std::hex << std::setw(2) << std::setfill('0') << (u_char)c;
+        if (*p == ' ')
+        {
+            *q++ = '+';
+            p++;
+            continue;
+        }
+        if ((*p >= '0' && *p <= '9') ||
+            (*p >= 'A' && *p <= 'Z') ||
+            (*p >= 'a' && *p <= 'z'))
+        {
+            *q++ = *p++;
+            continue;
+        }
+        *q++ = '%';
+        *q++ = hex[(*p >> 4) & 0xf];
+        *q++ = hex[*p & 0xf];
+
+        p++;
     }
-    return os.str();
+    *q = '\0';
+
+    return escaped.data();
 }
 
 static std::string tolower(const std::string &str)
