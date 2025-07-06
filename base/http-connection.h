@@ -1,3 +1,6 @@
+#ifndef __MG_HTTP_CONNECTION_H__
+#define __MG_HTTP_CONNECTION_H__
+
 #include "tcp-connection.h"
 #include "http-parser.h"
 
@@ -40,3 +43,5 @@ namespace mg
         };
     }
 }
+
+#endif // __MG_HTTP_CONNECTION_H__
