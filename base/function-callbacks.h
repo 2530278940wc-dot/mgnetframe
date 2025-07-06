@@ -11,7 +11,7 @@ namespace mg
     namespace http
     {
         class HttpConnection;
-        class HttpRequest;
+        class HttpData;
     }
 
     class Buffer;
@@ -28,7 +28,7 @@ namespace mg
     using TcpConnectionCallback = BaseHandler<const TcpConnectionPointer &>;
     using HttpConnectionCallback = BaseHandler<const HttpConnectionPointer &>;
     using MessageDataCallback = BaseHandler<const TcpConnectionPointer &, Buffer *, TimeStamp>;
-    using HttpMessageCallback = BaseHandler<const HttpConnectionPointer &, http::HttpRequest *, TimeStamp>;
+    using HttpMessageCallback = BaseHandler<const HttpConnectionPointer &, http::HttpData *, TimeStamp>;
     using WriteCompleteCallback = BaseHandler<const TcpConnectionPointer &>;
     using HttpCompleteCallback = BaseHandler<const HttpConnectionPointer &>;
     using ConnectionClosedCallback = BaseHandler<const TcpConnectionPointer &>;

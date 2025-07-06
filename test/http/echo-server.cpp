@@ -12,9 +12,9 @@ int main()
     mg::EventLoop loop("http-loop");
     mg::HttpServer server(&loop, mg::InternetAddress("0.0.0.0", 18888), "http-server");
 
-    server.setMessageCallback([](const mg::HttpConnectionPointer &link, mg::http::HttpRequest *request, mg::TimeStamp time)
+    server.setMessageCallback([](const mg::HttpConnectionPointer &link, mg::http::HttpData *request, mg::TimeStamp time)
                               {
-                                  mg::http::HttpResponse response;
+                                  mg::http::HttpData response(mg::http::HttpType::RESPONSE);
                                   response.setStatus(mg::http::HttpStatus::OK);
                                   response.setHeader("Content-Type", "text/html");
                                   response.setBody(content);

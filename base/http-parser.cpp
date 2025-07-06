@@ -1,11 +1,13 @@
 #include "http-parser.h"
 #include <sstream>
 #include <iomanip>
+#include <strings.h>
 
-mg::http::HttpRequest &mg::http::HttpRequest::operator=(HttpRequest &&other)
+mg::http::HttpData &mg::http::HttpData::operator=(HttpData &&other)
 {
     if (this != &other)
     {
+        this->status = other.status;
         this->method = std::move(other.method);
         this->path = std::move(other.path);
         this->headers = std::move(other.headers);
@@ -16,22 +18,36 @@ mg::http::HttpRequest &mg::http::HttpRequest::operator=(HttpRequest &&other)
     return *this;
 }
 
-const std::string &mg::http::HttpRequest::getMethod() const
+void mg::http::HttpData::setMethod(HttpMethod method)
+{
+    if (this->type != HttpType::REQUEST)
+        return;
+    this->method = methodToString(method);
+}
+
+const std::string &mg::http::HttpData::getMethod() const
 {
     return this->method;
 }
 
-const std::string &mg::http::HttpRequest::getPath() const
+void mg::http::HttpData::setPath(const std::string &path)
+{
+    if (this->type != HttpType::REQUEST)
+        return;
+    this->path = path;
+}
+
+const std::string &mg::http::HttpData::getPath() const
 {
     return this->path;
 }
 
-bool mg::http::HttpRequest::hasHeader(const std::string &key) const
+bool mg::http::HttpData::hasHeader(const std::string &key) const
 {
     return this->headers.count(key);
 }
 
-const std::string &mg::http::HttpRequest::getHeader(const std::string &key) const
+const std::string &mg::http::HttpData::getHeader(const std::string &key) const
 {
     static const std::string memo;
     auto it = this->headers.find(key);
@@ -40,18 +56,22 @@ const std::string &mg::http::HttpRequest::getHeader(const std::string &key) cons
     return it->second;
 }
 
-const std::string &mg::http::HttpRequest::getBody() const
+const std::string &mg::http::HttpData::getBody() const
 {
     return this->body;
 }
 
-void mg::http::HttpResponse::setStatus(HttpStatus status)
+void mg::http::HttpData::setStatus(HttpStatus status)
 {
+    if (this->type != HttpType::RESPONSE)
+        return;
     this->status = status;
 }
 
-std::string mg::http::HttpResponse::dumpHead() const
+std::string mg::http::HttpData::responseHead() const
 {
+    if (this->type != HttpType::RESPONSE)
+        return "";
     std::stringstream response;
     response << "HTTP/1.1 " << static_cast<uint16_t>(status) << " " << statusToString(status) << "\r\n";
     for (const auto &val : headers)
@@ -59,13 +79,37 @@ std::string mg::http::HttpResponse::dumpHead() const
     return response.str();
 }
 
-std::string mg::http::HttpResponse::dump() const
+std::string mg::http::HttpData::response() const
 {
+    if (this->type != HttpType::RESPONSE)
+        return "";
     std::stringstream response;
-    response << this->dumpHead() << "Content-Length: "
+    response << this->responseHead() << "Content-Length: "
              << std::to_string(body.size()) << "\r\n\r\n"
              << body;
     return response.str();
+}
+
+std::string mg::http::HttpData::requestHead() const
+{
+    if (this->type != HttpType::REQUEST)
+        return "";
+    std::stringstream request;
+    request << this->method << " " << this->path << " " << "HTTP/1.1" << "\r\n";
+    for (const auto &val : headers)
+        request << val.first << ": " << val.second << "\r\n";
+    return request.str();
+}
+
+std::string mg::http::HttpData::request() const
+{
+    if (this->type != HttpType::REQUEST)
+        return "";
+    std::stringstream request;
+    request << this->requestHead() << "Content-Length: "
+            << std::to_string(body.size()) << "\r\n\r\n"
+            << body;
+    return request.str();
 }
 
 std::vector<std::string> mg::spilt(const std::string &str, const std::string &delimiter)
@@ -169,66 +213,104 @@ static std::string tolower(const std::string &str)
     return res;
 }
 
-int mg::http::parse(mg::Buffer &buf, mg::http::HttpRequest &request)
+int mg::http::parse(mg::Buffer &buf, mg::http::HttpData &package)
 {
-    if (request.isComplete)
+    if (package.isComplete)
     {
-        request.isComplete = false;
-        request.lastCheckIndex = 0;
+        package.isComplete = false;
+        package.lastCheckIndex = 0;
     }
 
     const char *method, *path;
-    int minor_version;
+    const char *message;
+    int minor_version = 0, status = 0;
     struct phr_header headers[256];
-    size_t method_len, path_len, num_headers;
+    size_t method_len, path_len, num_headers, message_len;
     num_headers = sizeof(headers) / sizeof(headers[0]);
-    int ret = ::phr_parse_request(reinterpret_cast<char *>(buf.readPeek()), buf.readableBytes(),
-                                  &method, &method_len, &path, &path_len, &minor_version, headers, &num_headers, request.lastCheckIndex);
+
+    int ret = 0;
+    if (package.type == HttpType::REQUEST)
+    {
+        ret = ::phr_parse_request(reinterpret_cast<char *>(buf.readPeek()), buf.readableBytes(),
+                                  &method, &method_len, &path, &path_len, &minor_version, headers, &num_headers, package.lastCheckIndex);
+    }
+    else
+    {
+        ret = ::phr_parse_response(reinterpret_cast<char *>(buf.readPeek()), buf.readableBytes(),
+                                   &minor_version, &status, &message, &message_len, headers, &num_headers, package.lastCheckIndex);
+    }
+
     if (ret < 0)
     {
         if (ret == -2)
-            request.lastCheckIndex = buf.readableBytes(); // for fast countermeasure
+            package.lastCheckIndex = buf.readableBytes(); // for fast countermeasure
         return ret;
     }
 
-    // get path
-    std::string temp;
-    if (!urlDecode(std::string(path, path_len), temp))
-        return -1;
-    request.path = std::move(temp);
-
-    request.isComplete = true;
-
-    // get request method
-    request.method = std::string(method, method_len);
-
     // get body size
+    auto index = std::find_if(headers, headers + num_headers, [](const phr_header &header)
+                              {
+                                  char pattern[] = "content-length";
+                                  if (header.name_len != sizeof(pattern) - 1)
+                                      return false;
+                                  return !::strncasecmp(header.name, pattern, header.name_len); //
+                              });
+
     int body_size = 0;
+    if (index != headers + num_headers)
+    {
+        int count_size = std::count_if(index->value, index->value + index->value_len, [](char c)
+                                       { return std::isdigit(c); });
+        if (count_size != index->value_len)
+            return -1;
+
+        std::string length = std::string(index->value, index->value_len);
+
+        body_size = std::stoi(length);
+        if (buf.readableBytes() < ret + body_size)
+            return -2;
+
+        package.headers["content-length"] = std::move(length);
+    }
+
+    package.isComplete = true;
+
+    if (package.type == HttpType::REQUEST)
+    {
+        // get path
+        std::string temp;
+        if (!urlDecode(std::string(path, path_len), temp))
+            return -1;
+        package.path = std::move(temp);
+
+        // get request method
+        package.method = std::string(method, method_len);
+    }
+    else
+    {
+        // get status
+        package.status = static_cast<HttpStatus>(status);
+
+        // get message
+        std::string temp;
+        if (!urlDecode(std::string(message, message_len), temp))
+            return -1;
+        package.message = std::move(temp);
+    }
 
     // get all headers
     for (int i = 0; i < num_headers; i++)
     {
-        if (!urlDecode(std::string(headers[i].value, headers[i].value_len), temp))
-            return -1;
-        request.headers[tolower(std::string(headers[i].name, headers[i].name_len))] = std::move(temp);
-
-        if (body_size > 0)
+        if (headers + i == index)
             continue;
 
-        auto it = request.headers.find("content-length");
-        if (it != request.headers.end())
-        {
-            int count_size = std::count_if(it->second.begin(), it->second.end(), [](char c)
-                                           { return std::isdigit(c); });
-            if (count_size != it->second.size())
-                return -1;
+        std::string temp;
+        if (!urlDecode(std::string(headers[i].value, headers[i].value_len), temp))
+            return -1;
 
-            body_size = std::stoi(it->second);
-        }
-        if (buf.readableBytes() < ret + body_size)
-            return -2;
+        package.headers[tolower(std::string(headers[i].name, headers[i].name_len))] = std::move(temp);
     }
 
-    request.body = buf.retrieveAsString(ret + body_size).substr(ret);
+    package.body = buf.retrieveAsString(ret + body_size).substr(ret);
     return ret;
 }

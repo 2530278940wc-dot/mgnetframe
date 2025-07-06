@@ -4,7 +4,7 @@
 
 mg::http::HttpConnection::HttpConnection(EventLoop *loop, const std::string &name, int sockfd,
                                          const InternetAddress &localAddress, const InternetAddress &peerAddress)
-    : TcpConnection(loop, name, sockfd, localAddress, peerAddress)
+    : TcpConnection(loop, name, sockfd, localAddress, peerAddress), _request(HttpType::REQUEST)
 {
     ;
 }
@@ -53,9 +53,12 @@ void mg::http::HttpConnection::setWriteCompleteCallback(HttpCompleteCallback cal
     this->_httpWriteCompleteCallback = std::move(callback);
 }
 
-void mg::http::HttpConnection::send(mg::http::HttpResponse &response)
+void mg::http::HttpConnection::send(mg::http::HttpData &data)
 {
-    this->mg::TcpConnection::send(response.dump());
+    if (data.getType() == HttpType::RESPONSE)
+        this->mg::TcpConnection::send(data.response());
+    else
+        this->mg::TcpConnection::send(data.request());
 }
 
 void mg::http::HttpConnection::onRead(TimeStamp time)

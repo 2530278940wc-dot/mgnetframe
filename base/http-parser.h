@@ -16,16 +16,27 @@ namespace mg
 {
     namespace http
     {
-        class HttpRequest
+        enum class HttpType
         {
-            friend int parse(mg::Buffer &buf, HttpRequest &request);
+            REQUEST = 1,
+            RESPONSE
+        };
+
+        class HttpData
+        {
+            friend int parse(mg::Buffer &buf, HttpData &package);
 
         public:
-            HttpRequest() : isComplete(false), lastCheckIndex(0) {}
+            HttpData(HttpType type) : type(type), status(HttpStatus::INVALID_STATUS),
+                                      isComplete(false), lastCheckIndex(0) {}
 
-            HttpRequest &operator=(HttpRequest &&other);
+            HttpData &operator=(HttpData &&other);
+
+            void setMethod(HttpMethod method);
 
             const std::string &getMethod() const;
+
+            void setPath(const std::string &path);
 
             const std::string &getPath() const;
 
@@ -35,43 +46,49 @@ namespace mg
 
             const std::string &getBody() const;
 
-        private:
-            std::string method;
-            std::string path;
-            std::unordered_map<std::string, std::string> headers;
-            std::string body;
-            bool isComplete;
-            size_t lastCheckIndex;
-        };
-
-        class HttpResponse
-        {
-        public:
             void setStatus(HttpStatus status);
 
             template <typename T, typename U>
             void setHeader(T &&key, U &&value)
             {
+                if (this->type != HttpType::RESPONSE)
+                    return;
                 this->headers.insert(std::make_pair(std::forward<T>(key), std::forward<U>(value)));
             }
 
             template <typename T>
             void setBody(T &&body)
             {
+                if (this->type != HttpType::RESPONSE)
+                    return;
                 this->body = std::forward<T>(body);
             }
 
-            std::string dumpHead() const;
+            std::string responseHead() const;
 
-            std::string dump() const;
+            std::string response() const;
+
+            std::string requestHead() const;
+
+            std::string request() const;
+
+            inline HttpType getType() { return this->type; }
 
         private:
             HttpStatus status;
+            std::string method;
+            std::string path;
+            std::string message;
             std::unordered_map<std::string, std::string> headers;
             std::string body;
+
+        private: // only use for parse data
+            HttpType type;
+            bool isComplete;
+            size_t lastCheckIndex;
         };
 
-        int parse(mg::Buffer &buf, HttpRequest &request);
+        int parse(mg::Buffer &buf, HttpData &request);
 
         bool urlDecode(const std::string &str, std::string &result);
 

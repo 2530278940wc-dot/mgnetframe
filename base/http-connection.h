@@ -23,7 +23,7 @@ namespace mg
 
             void connectionDestoryed() override;
 
-            void send(http::HttpResponse &response);
+            void send(http::HttpData &data);
 
         private:
             void onRead(TimeStamp time) override;
@@ -33,7 +33,7 @@ namespace mg
             void onWriteComplete() override;
 
         private:
-            mg::http::HttpRequest _request;
+            mg::http::HttpData _request;
             HttpMessageCallback _httpMessageCallback;
             HttpConnectionCallback _httpConnectionCallback;
             HttpCompleteCallback _httpWriteCompleteCallback;
