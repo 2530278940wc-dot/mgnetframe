@@ -18,6 +18,16 @@ mg::http::HttpData &mg::http::HttpData::operator=(HttpData &&other)
     return *this;
 }
 
+void mg::http::HttpData::setVersion(int version)
+{
+    this->version = version;
+}
+
+int mg::http::HttpData::getVersion() const
+{
+    return this->version;
+}
+
 void mg::http::HttpData::setMethod(HttpMethod method)
 {
     if (this->type != HttpType::REQUEST)
@@ -47,13 +57,30 @@ bool mg::http::HttpData::hasHeader(const std::string &key) const
     return this->headers.count(key);
 }
 
-const std::string &mg::http::HttpData::getHeader(const std::string &key) const
+const std::string &mg::http::HttpData::getHeader(const std::string &key, bool decode)
 {
-    static const std::string memo;
+    static thread_local const std::string memo;
     auto it = this->headers.find(key);
     if (it == this->headers.end())
         return memo;
-    return it->second;
+
+    if (decode)
+    {
+        if (it->second.second == 1)
+            return it->second.first;
+
+        if (it->second.second == 2)
+            return memo;
+
+        std::string temp = std::move(it->second.first);
+        if (!urlDecode(temp, it->second.first))
+        {
+            it->second.second = 2;
+            return memo;
+        }
+    }
+
+    return it->second.first;
 }
 
 const std::string &mg::http::HttpData::getBody() const
@@ -73,9 +100,11 @@ std::string mg::http::HttpData::responseHead() const
     if (this->type != HttpType::RESPONSE)
         return "";
     std::stringstream response;
-    response << "HTTP/1.1 " << static_cast<uint16_t>(status) << " " << statusToString(status) << "\r\n";
+    response << "HTTP/1." << this->version << " "
+             << static_cast<uint16_t>(status) << " "
+             << statusToString(status) << "\r\n";
     for (const auto &val : headers)
-        response << val.first << ": " << val.second << "\r\n";
+        response << val.first << ": " << val.second.first << "\r\n";
     return response.str();
 }
 
@@ -95,9 +124,12 @@ std::string mg::http::HttpData::requestHead() const
     if (this->type != HttpType::REQUEST)
         return "";
     std::stringstream request;
-    request << this->method << " " << this->path << " " << "HTTP/1.1" << "\r\n";
+    request << this->method << " "
+            << this->path << " "
+            << "HTTP/1." << this->version << " "
+            << "\r\n";
     for (const auto &val : headers)
-        request << val.first << ": " << val.second << "\r\n";
+        request << val.first << ": " << val.second.first << "\r\n";
     return request.str();
 }
 
@@ -270,19 +302,16 @@ int mg::http::parse(mg::Buffer &buf, mg::http::HttpData &package)
         if (buf.readableBytes() < ret + body_size)
             return -2;
 
-        package.headers["content-length"] = std::move(length);
+        package.headers["content-length"] = std::make_pair(std::move(length), 0);
     }
 
     package.isComplete = true;
+    package.version = minor_version;
 
     if (package.type == HttpType::REQUEST)
     {
         // get path
-        std::string temp;
-        if (!urlDecode(std::string(path, path_len), temp))
-            return -1;
-        package.path = std::move(temp);
-
+        package.path = std::string(path, path_len);
         // get request method
         package.method = std::string(method, method_len);
     }
@@ -290,12 +319,8 @@ int mg::http::parse(mg::Buffer &buf, mg::http::HttpData &package)
     {
         // get status
         package.status = static_cast<HttpStatus>(status);
-
         // get message
-        std::string temp;
-        if (!urlDecode(std::string(message, message_len), temp))
-            return -1;
-        package.message = std::move(temp);
+        package.message = std::string(message, message_len);
     }
 
     // get all headers
@@ -304,11 +329,8 @@ int mg::http::parse(mg::Buffer &buf, mg::http::HttpData &package)
         if (headers + i == index)
             continue;
 
-        std::string temp;
-        if (!urlDecode(std::string(headers[i].value, headers[i].value_len), temp))
-            return -1;
-
-        package.headers[tolower(std::string(headers[i].name, headers[i].name_len))] = std::move(temp);
+        std::string head = tolower(std::string(headers[i].name, headers[i].name_len));
+        package.headers[std::move(head)] = std::make_pair(std::string(headers[i].value, headers[i].value_len), 0);
     }
 
     package.body = buf.retrieveAsString(ret + body_size).substr(ret);

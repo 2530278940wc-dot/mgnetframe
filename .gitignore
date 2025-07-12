@@ -9,3 +9,4 @@ test/*
 !test/CMakeLists*
 !test/*.h
 !test/*.cpp
+.github/chatmodes/mgnetframe.chatmode.md

@@ -65,14 +65,14 @@ void mg::TcpConnection::shutdown()
 {
     if (_state == CONNECTED)
     {
-        this->setConnectionState(DISCONNECTED);
+        this->setConnectionState(DISCONNECTING);
         _loop->run(std::bind(&TcpConnection::shutDownInOwnerLoop, this));
     }
 }
 
 void mg::TcpConnection::forceClose()
 {
-    if (_state == CONNECTED || _state == CONNECTING)
+    if (_state == CONNECTED || _state == DISCONNECTING)
     {
         this->setConnectionState(DISCONNECTING);
         _loop->run(std::bind(&TcpConnection::forceCloseInOwnerloop, this, shared_from_this()));

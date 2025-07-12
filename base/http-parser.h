@@ -28,9 +28,13 @@ namespace mg
 
         public:
             HttpData(HttpType type) : type(type), status(HttpStatus::INVALID_STATUS),
-                                      isComplete(false), lastCheckIndex(0) {}
+                                      isComplete(false), lastCheckIndex(0), version(1) {}
 
             HttpData &operator=(HttpData &&other);
+
+            void setVersion(int version);
+
+            int getVersion() const;
 
             void setMethod(HttpMethod method);
 
@@ -42,7 +46,7 @@ namespace mg
 
             bool hasHeader(const std::string &key) const;
 
-            const std::string &getHeader(const std::string &key) const;
+            const std::string &getHeader(const std::string &key, bool decode = false);
 
             const std::string &getBody() const;
 
@@ -53,7 +57,7 @@ namespace mg
             {
                 if (this->type != HttpType::RESPONSE)
                     return;
-                this->headers.insert(std::make_pair(std::forward<T>(key), std::forward<U>(value)));
+                this->headers.insert(std::make_pair(std::forward<T>(key), std::make_pair(std::forward<U>(value), 0)));
             }
 
             template <typename T>
@@ -79,8 +83,9 @@ namespace mg
             std::string method;
             std::string path;
             std::string message;
-            std::unordered_map<std::string, std::string> headers;
+            std::unordered_map<std::string, std::pair<std::string, uint8_t>> headers;
             std::string body;
+            int version;
 
         private: // only use for parse data
             HttpType type;

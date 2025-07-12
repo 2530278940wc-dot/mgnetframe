@@ -14,11 +14,18 @@ namespace mg
         class HttpData;
     }
 
+    namespace ws
+    {
+        class WebSocketConnection;
+        enum class FRAMETYPE;
+    }
+
     class Buffer;
     class TcpConnection;
     class Connector;
     using TcpConnectionPointer = std::shared_ptr<TcpConnection>;
     using HttpConnectionPointer = std::shared_ptr<http::HttpConnection>;
+    using WebSocketConnectionPointer = std::shared_ptr<ws::WebSocketConnection>;
     using ConnectorPointer = std::shared_ptr<Connector>;
 
     template <typename... Args>
@@ -29,6 +36,7 @@ namespace mg
     using HttpConnectionCallback = BaseHandler<const HttpConnectionPointer &>;
     using MessageDataCallback = BaseHandler<const TcpConnectionPointer &, Buffer *, TimeStamp>;
     using HttpMessageCallback = BaseHandler<const HttpConnectionPointer &, http::HttpData *, TimeStamp>;
+    using WsMessageCallback = BaseHandler<const WebSocketConnectionPointer &, Buffer *, TimeStamp, ws::FRAMETYPE>;
     using WriteCompleteCallback = BaseHandler<const TcpConnectionPointer &>;
     using HttpCompleteCallback = BaseHandler<const HttpConnectionPointer &>;
     using ConnectionClosedCallback = BaseHandler<const TcpConnectionPointer &>;
