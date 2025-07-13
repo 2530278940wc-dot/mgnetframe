@@ -67,31 +67,12 @@ add_custom_command(
 )
 add_custom_target(target_hiredis DEPENDS ${HIREDIS_INSTALL_DIR} target_lib_output_dir)
 
-#install libwebsockets
-set(LIBWEBSOCKETS_INSTALL_DIR ${CMAKE_CURRENT_SOURCE_DIR}/libwebsockets)
-set(LIBWEBSOCKETS_INSTALL_TEMP_DIR ${CMAKE_BINARY_DIR}/libwebsockets-4.3.5)
-add_custom_command(
-    OUTPUT ${LIBWEBSOCKETS_INSTALL_DIR}
-    COMMAND ${CMAKE_COMMAND} -E make_directory ${LIBWEBSOCKETS_INSTALL_DIR}
-    COMMAND ${CMAKE_COMMAND} -E remove_directory ${LIBWEBSOCKETS_INSTALL_TEMP_DIR}
-    COMMAND ${CMAKE_COMMAND} -E make_directory ${LIBWEBSOCKETS_INSTALL_TEMP_DIR}
-    COMMAND tar -xzvf ${CMAKE_CURRENT_SOURCE_DIR}/libwebsockets-4.3.5.tar.gz -C ${CMAKE_BINARY_DIR}
-    WORKING_DIRECTORY ${CMAKE_BINARY_DIR}
-    COMMAND ${CMAKE_COMMAND} -E make_directory ${LIBWEBSOCKETS_INSTALL_TEMP_DIR}/build
-    COMMAND cd ${LIBWEBSOCKETS_INSTALL_TEMP_DIR}/build && cmake .. && make
-    COMMAND mv ${LIBWEBSOCKETS_INSTALL_TEMP_DIR}/build/lib/libwebsockets* ${CMAKE_CURRENT_SOURCE_DIR}/lib
-    COMMAND mv ${LIBWEBSOCKETS_INSTALL_TEMP_DIR}/build/include/ ${LIBWEBSOCKETS_INSTALL_DIR}
-    COMMENT "libwebsockets installing..."
-)
-add_custom_target(target_libwebsockets DEPENDS ${LIBWEBSOCKETS_INSTALL_DIR} target_lib_output_dir)
-
 # install all third party libs
 add_custom_target(thirdparty_build
     DEPENDS
         target_protobuf
         target_spdlog
         target_hiredis
-        target_libwebsockets
 )
 
 # set if make shared library
@@ -104,7 +85,6 @@ set(INCLUDE_PATH
     ${CMAKE_CURRENT_SOURCE_DIR}/spdlog
     ${CMAKE_CURRENT_SOURCE_DIR}/protobuf/include
     ${CMAKE_CURRENT_SOURCE_DIR}/hiredis
-    ${CMAKE_CURRENT_SOURCE_DIR}/libwebsockets/include
 )
 include_directories(${INCLUDE_PATH})
 message(STATUS "INCLUDE_PATH: ${INCLUDE_PATH}")
@@ -127,7 +107,7 @@ add_dependencies(mgnetframe thirdparty_build)
 
 # set linked library path
 target_link_directories(mgnetframe PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/lib)
-target_link_libraries(mgnetframe PUBLIC spdlog mysqlclient protobuf hiredis websockets)
+target_link_libraries(mgnetframe PUBLIC spdlog mysqlclient protobuf hiredis)
 
 # make test
 add_subdirectory(test)
