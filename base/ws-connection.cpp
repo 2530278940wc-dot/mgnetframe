@@ -440,14 +440,14 @@ bool mg::ws::WebSocketConnection::makeFrame(const char *input, size_t len, mg::B
         head = FRAME_SET_MASK(this->_isClient) | (len & 0xff);
         output.append(reinterpret_cast<char *>(&head), sizeof(head));
     }
-    else if (len < UINT16_MAX)
+    else if (len <= UINT16_MAX)
     {
         head = FRAME_SET_MASK(this->_isClient) | 126;
         output.append(reinterpret_cast<char *>(&head), sizeof(head));
         uint16_t bodyLen = ::htobe16(len);
         output.append(reinterpret_cast<char *>(&bodyLen), sizeof(bodyLen));
     }
-    else if (len < UINT64_MAX)
+    else if (len <= UINT64_MAX)
     {
         head = FRAME_SET_MASK(this->_isClient) | 127;
         output.append(reinterpret_cast<char *>(&head), sizeof(head));
