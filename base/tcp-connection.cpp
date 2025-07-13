@@ -288,7 +288,7 @@ void mg::TcpConnection::sendInOwnerLoop(const void *data, int len)
     // 没有注册可写事件并且发送缓冲区为空
     if (!_channel->isWriting() && _sendBuffer.readableBytes() == 0)
     {
-        hasWrite = ::write(_channel->fd(), data, len);
+        hasWrite = ::send(_channel->fd(), data, len, MSG_NOSIGNAL);
         if (hasWrite >= 0)
         {
             remain = len - hasWrite;

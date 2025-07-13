@@ -175,7 +175,7 @@ void mg::Buffer::append(const std::string &data)
 
 int mg::Buffer::send(int fd, int &saveError)
 {
-    int len = ::write(fd, this->readPeek(), this->readableBytes());
+    int len = ::send(fd, this->readPeek(), this->readableBytes(), MSG_NOSIGNAL);
     if (len < 0)
         saveError = errno;
     return len;

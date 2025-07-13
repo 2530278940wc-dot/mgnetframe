@@ -3,13 +3,76 @@
 #include "sha1.h"
 #include "base64.h"
 
+static const int WS_MAX_FRAME_SIZE = 1024 * 1024 * 1;
+
+#include <random>
+
+static uint32_t generateMaskKey()
+{
+    std::random_device rd;
+    std::mt19937 gen(rd());
+    std::uniform_int_distribution<uint32_t> dist(0, 0xffffffff);
+    return dist(gen);
+}
+
+static bool frameToOpcode(mg::ws::FRAMETYPE type, mg::ws::OPCODE &opcode)
+{
+    using namespace mg::ws;
+    switch (type)
+    {
+    case FRAMETYPE::TEXT_FRAME:
+        opcode = OPCODE::TEXT;
+        break;
+    case FRAMETYPE::BINARY_FRAME:
+        opcode = OPCODE::BINARY;
+        break;
+    case FRAMETYPE::PING_FRAME:
+        opcode = OPCODE::PING;
+        break;
+    case FRAMETYPE::PONG_FRAME:
+        opcode = OPCODE::PONG;
+        break;
+    case FRAMETYPE::CLOSE_FRAME:
+        opcode = OPCODE::CLOSE;
+        break;
+    case FRAMETYPE::CONTINUATION_FRAME:
+        opcode = OPCODE::CONTINUATION;
+        break;
+    default:
+        return false;
+    }
+    return true;
+}
+
 mg::ws::WebSocketConnection::WebSocketConnection(EventLoop *loop, const std::string &name,
-                                                 int sockfd, const InternetAddress &localAddress,
+                                                 int sockfd, bool isClient,
+                                                 const InternetAddress &localAddress,
                                                  const InternetAddress &peerAddress)
-    : TcpConnection(loop, name, sockfd, localAddress, peerAddress), _hasUpdate(false),
-      _origin(""), _request(mg::http::HttpType::REQUEST), _type(FRAMETYPE::NONE_FRAME)
+    : TcpConnection(loop, name, sockfd, localAddress, peerAddress), _isClient(isClient),
+      _hasUpdate(false), _origin(""), _request(mg::http::HttpType::REQUEST), _type(FRAMETYPE::NONE_FRAME)
 {
     ;
+}
+
+void mg::ws::WebSocketConnection::send(const std::string &data, FRAMETYPE type)
+{
+    this->send(data.data(), data.size(), type);
+}
+
+void mg::ws::WebSocketConnection::send(const char *data, size_t len, FRAMETYPE type)
+{
+    int chunk = (len + WS_MAX_FRAME_SIZE - 1) / WS_MAX_FRAME_SIZE;
+    for (int i = 0; i < chunk; i++)
+    {
+        mg::Buffer buffer;
+        int current = std::min<int>(len - i * WS_MAX_FRAME_SIZE, WS_MAX_FRAME_SIZE);
+        if (!this->makeFrame(data + i * WS_MAX_FRAME_SIZE, current, buffer, i == 0, i == chunk - 1, type))
+        {
+            this->shutdown(STATUS_CODE_INTERNAL_ERROR, "");
+            return;
+        }
+        this->mg::TcpConnection::send(buffer);
+    }
 }
 
 void mg::ws::WebSocketConnection::onRead(TimeStamp time)
@@ -36,11 +99,12 @@ void mg::ws::WebSocketConnection::onRead(TimeStamp time)
             {
                 uint16_t reason = this->_messageBuffer.readUInt16();
                 this->shutdown();
-                LOG_INFO("{} reveive close frame, code: {}", reason);
+                LOG_INFO("{} reveive close frame, code: {}", this->name(), reason);
                 return;
             }
             case FRAMETYPE::PING_FRAME:
             {
+                this->send(this->_messageBuffer.retrieveAllAsString(), FRAMETYPE::PONG_FRAME);
                 break;
             }
             case FRAMETYPE::PONG_FRAME:
@@ -48,7 +112,7 @@ void mg::ws::WebSocketConnection::onRead(TimeStamp time)
                 break;
             }
             case FRAMETYPE::INVALID_FRAME:
-                this->forceClose();
+                this->shutdown(STATUS_CODE_PROTOCOL_ERROR, "");
                 LOG_ERROR("[{}] invalid websocket frame", this->name());
             case FRAMETYPE::INCOMPLETE_FRAME:
                 return;
@@ -103,6 +167,22 @@ void mg::ws::WebSocketConnection::setMessageCallback(WsMessageCallback callback)
 mg::WebSocketConnectionPointer mg::ws::WebSocketConnection::shared_from_this()
 {
     return std::static_pointer_cast<WebSocketConnection>(TcpConnection::shared_from_this());
+}
+
+void mg::ws::WebSocketConnection::shutdown()
+{
+    this->shutdown(STATUS_CODE_OK, "Normal Close");
+}
+
+void mg::ws::WebSocketConnection::shutdown(int status, const std::string &reason)
+{
+    uint16_t code = static_cast<uint16_t>(status);
+    code = ::htobe16(code);
+    mg::Buffer buffer;
+    buffer.append(reinterpret_cast<char *>(&code), sizeof(code));
+    buffer.append(reason);
+    this->send(buffer.retrieveAllAsString(), FRAMETYPE::CLOSE_FRAME);
+    this->mg::TcpConnection::shutdown();
 }
 
 void mg::ws::WebSocketConnection::connectionEstablished()
@@ -202,13 +282,6 @@ mg::ws::FRAMETYPE mg::ws::WebSocketConnection::getFrame()
     bool isFin = FRAME_GET_FIN(peek[0]);
     bool mask = FRAME_GET_MASK(peek[1]);
 
-    if (FRAME_GET_RSV1(peek[0]) ||
-        FRAME_GET_RSV2(peek[0]) ||
-        FRAME_GET_RSV3(peek[0]))
-    {
-        return FRAMETYPE::INVALID_FRAME;
-    }
-
     FRAMETYPE type = FRAMETYPE::INVALID_FRAME;
     switch (code)
     {
@@ -257,6 +330,16 @@ mg::ws::FRAMETYPE mg::ws::WebSocketConnection::getFrame()
     if (mask)
         headLen += 4;
     uint8_t payLoadlen = FRAME_GET_PAYLOAD_LEN(peek[1]);
+
+    // All control frames MUST have a payload length of 125 bytes
+    // or less and MUST NOT be fragmented
+    if ((type == FRAMETYPE::CLOSE_FRAME ||
+         type == FRAMETYPE::PING_FRAME ||
+         type == FRAMETYPE::PONG_FRAME) &&
+        payLoadlen > 125)
+    {
+        return FRAMETYPE::INVALID_FRAME;
+    }
 
     if (payLoadlen <= 125)
         bodyLen = payLoadlen;
@@ -323,4 +406,68 @@ mg::ws::FRAMETYPE mg::ws::WebSocketConnection::getFrame()
     }
 
     return type;
+}
+
+bool mg::ws::WebSocketConnection::makeFrame(const char *input, size_t len, mg::Buffer &output,
+                                            bool isStart, bool isEnd, FRAMETYPE type)
+{
+    if (type != FRAMETYPE::TEXT_FRAME &&
+        type != FRAMETYPE::BINARY_FRAME &&
+        type != FRAMETYPE::PING_FRAME &&
+        type != FRAMETYPE::PONG_FRAME &&
+        type != FRAMETYPE::CLOSE_FRAME)
+    {
+        return false;
+    }
+
+    if (!isStart)
+        type = FRAMETYPE::CONTINUATION_FRAME;
+
+    OPCODE opcode = OPCODE::TEXT;
+    if (!frameToOpcode(type, opcode))
+        return false;
+
+    output.retrieve(output.readableBytes());
+    u_char head = FRAME_SET_FIN(isEnd) | FRAME_SET_OPCODE(static_cast<u_char>(opcode));
+    output.append(reinterpret_cast<char *>(&head), sizeof(head));
+
+    uint32_t maskKey = 0;
+    if (this->_isClient)
+        maskKey = generateMaskKey();
+
+    if (len < 126)
+    {
+        head = FRAME_SET_MASK(this->_isClient) | (len & 0xff);
+        output.append(reinterpret_cast<char *>(&head), sizeof(head));
+    }
+    else if (len < UINT16_MAX)
+    {
+        head = FRAME_SET_MASK(this->_isClient) | 126;
+        output.append(reinterpret_cast<char *>(&head), sizeof(head));
+        uint16_t bodyLen = ::htobe16(len);
+        output.append(reinterpret_cast<char *>(&bodyLen), sizeof(bodyLen));
+    }
+    else if (len < UINT64_MAX)
+    {
+        head = FRAME_SET_MASK(this->_isClient) | 127;
+        output.append(reinterpret_cast<char *>(&head), sizeof(head));
+        uint64_t bodyLen = ::htobe64(len);
+        output.append(reinterpret_cast<char *>(&bodyLen), sizeof(bodyLen));
+    }
+    else
+        return false;
+
+    if (this->_isClient)
+        output.append(reinterpret_cast<char *>(&maskKey), sizeof(maskKey));
+    output.append(input, len);
+
+    if (this->_isClient)
+    {
+        u_char *payLoad = output.readPeek() + output.readableBytes() - len;
+        u_char *mask = reinterpret_cast<u_char *>(&maskKey);
+        for (int i = 0; i < len; i++)
+            payLoad[i] ^= mask[i % 4];
+    }
+
+    return true;
 }

@@ -15,6 +15,19 @@
 #define FRAME_GET_MASK(BYTE)        (((BYTE) >> 7) & 0x01)
 #define FRAME_GET_PAYLOAD_LEN(BYTE) ( (BYTE)       & 0x7F)
 
+#define FRAME_SET_FIN(BYTE)         (((BYTE) & 0x01) << 7)
+#define FRAME_SET_OPCODE(BYTE)      ((BYTE) & 0x0F)
+#define FRAME_SET_MASK(BYTE)        (((BYTE) & 0x01) << 7)
+
+#define STATUS_CODE_OK                1000
+#define STATUS_CODE_GOING_AWAY        1001
+#define STATUS_CODE_PROTOCOL_ERROR    1002
+#define STATUS_CODE_RESERVED          1004
+#define STATUS_CODE_INVALID_UTF8      1007
+#define STATUS_CODE_POLICY_VIOLATION  1008
+#define STATUS_CODE_MESSAGE_TOO_LARGE 1009
+#define STATUS_CODE_INTERNAL_ERROR    1011
+
 namespace mg
 {
     namespace ws
@@ -78,8 +91,12 @@ namespace mg
         class WebSocketConnection final : public TcpConnection
         {
         public:
-            WebSocketConnection(EventLoop *loop, const std::string &name, int sockfd,
+            WebSocketConnection(EventLoop *loop, const std::string &name, int sockfd, bool isClient,
                                 const InternetAddress &localAddress, const InternetAddress &peerAddress);
+
+            void send(const std::string &data, FRAMETYPE type);
+
+            void send(const char *data, size_t len, FRAMETYPE type);
 
             const std::string &origin() const;
 
@@ -89,6 +106,8 @@ namespace mg
 
             void connectionEstablished() override;
 
+            void shutdown();
+
         private:
             void onRead(TimeStamp time) override;
 
@@ -96,9 +115,15 @@ namespace mg
 
             FRAMETYPE getFrame();
 
+            bool makeFrame(const char *input, size_t len, mg::Buffer &output, 
+                           bool isStart, bool isEnd, FRAMETYPE type);
+
             WebSocketConnectionPointer shared_from_this();
 
+            void shutdown(int status, const std::string &reason);
+
         private:
+            bool _isClient;
             bool _hasUpdate;
             std::string _origin;
             std::string _host;
