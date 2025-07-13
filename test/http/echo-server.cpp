@@ -18,7 +18,9 @@ int main()
                                   response.setStatus(mg::http::HttpStatus::OK);
                                   response.setHeader("Content-Type", "text/html");
                                   response.setBody(content);
-                                  link->send(response); //
+                                  link->send(response);
+                                  if (request->getHeader("keep-alive") != "true")
+                                      link->shutdown(); //
                               });
 
     server.setConnectionCallback([](const mg::HttpConnectionPointer &link)
