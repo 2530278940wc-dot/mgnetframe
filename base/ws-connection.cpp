@@ -126,7 +126,7 @@ void mg::ws::WebSocketConnection::send(const char *data, size_t len, FRAMETYPE t
     }
 
     mg::Buffer buffer;
-    int chunk = (len + WS_MAX_FRAME_SIZE - 1) / WS_MAX_FRAME_SIZE;
+    int chunk = (len > 0) ? (len + WS_MAX_FRAME_SIZE - 1) / WS_MAX_FRAME_SIZE : 1;
     for (int i = 0; i < chunk; i++)
     {
         int current = std::min<int>(len - i * WS_MAX_FRAME_SIZE, WS_MAX_FRAME_SIZE);
