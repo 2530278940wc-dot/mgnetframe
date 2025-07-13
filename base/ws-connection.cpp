@@ -44,6 +44,63 @@ static bool frameToOpcode(mg::ws::FRAMETYPE type, mg::ws::OPCODE &opcode)
     return true;
 }
 
+// https://www.cl.cam.ac.uk/~mgk25/ucs/utf8_check.c
+static u_char *utf8_check(unsigned char *s, size_t len)
+{
+    unsigned char *end = s + len;
+    while (s < end && *s)
+    {
+        if (*s < 0x80) /* 0xxxxxxx */
+            s++;
+        else if ((s[0] & 0xe0) == 0xc0) /* 110XXXXx 10xxxxxx */
+        {
+            if ((s + 1) >= end)
+                return s;
+
+            if ((s[1] & 0xc0) != 0x80 || (s[0] & 0xfe) == 0xc0) /* overlong? */
+                return s;
+            else
+                s += 2;
+        }
+        else if ((s[0] & 0xf0) == 0xe0) /* 1110XXXX 10Xxxxxx 10xxxxxx */
+        {
+            if ((s + 2) >= end)
+                return s;
+
+            if ((s[1] & 0xc0) != 0x80 || (s[2] & 0xc0) != 0x80 ||
+                (s[0] == 0xe0 && (s[1] & 0xe0) == 0x80) || /* overlong? */
+                (s[0] == 0xed && (s[1] & 0xe0) == 0xa0) || /* surrogate? */
+                (s[0] == 0xef && s[1] == 0xbf &&
+                 (s[2] & 0xfe) == 0xbe)) /* U+FFFE or U+FFFF? */
+            {
+                return s;
+            }
+            else
+                s += 3;
+        }
+        else if ((s[0] & 0xf8) == 0xf0) /* 11110XXX 10XXxxxx 10xxxxxx 10xxxxxx */
+        {
+            if ((s + 3) >= end)
+                return s;
+
+            if ((s[1] & 0xc0) != 0x80 ||
+                (s[2] & 0xc0) != 0x80 ||
+                (s[3] & 0xc0) != 0x80 ||
+                (s[0] == 0xf0 && (s[1] & 0xf0) == 0x80) ||    /* overlong? */
+                (s[0] == 0xf4 && s[1] > 0x8f) || s[0] > 0xf4) /* > U+10FFFF? */
+            {
+                return s;
+            }
+            else
+                s += 4;
+        }
+        else
+            return s;
+    }
+
+    return s == end ? NULL : s;
+}
+
 mg::ws::WebSocketConnection::WebSocketConnection(EventLoop *loop, const std::string &name,
                                                  int sockfd, bool isClient,
                                                  const InternetAddress &localAddress,
@@ -61,6 +118,13 @@ void mg::ws::WebSocketConnection::send(const std::string &data, FRAMETYPE type)
 
 void mg::ws::WebSocketConnection::send(const char *data, size_t len, FRAMETYPE type)
 {
+    if (type == FRAMETYPE::TEXT_FRAME &&
+        utf8_check((u_char *)data, len))
+    {
+        LOG_ERROR("{} invalid utf-8 string", this->name());
+        return;
+    }
+
     mg::Buffer buffer;
     int chunk = (len + WS_MAX_FRAME_SIZE - 1) / WS_MAX_FRAME_SIZE;
     for (int i = 0; i < chunk; i++)
@@ -393,9 +457,10 @@ mg::ws::FRAMETYPE mg::ws::WebSocketConnection::getFrame()
     if (isFin)
     {
         // if frame type is text we need verify utf-8
-        if (this->_type == FRAMETYPE::TEXT_FRAME)
+        if (this->_type == FRAMETYPE::TEXT_FRAME &&
+            utf8_check(this->_messageBuffer.readPeek(), this->_messageBuffer.readableBytes()))
         {
-            ;
+            return FRAMETYPE::INVALID_FRAME;
         }
 
         // if we are in continuation frame we need to set the origin type
