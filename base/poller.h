@@ -1,7 +1,7 @@
 #ifndef __MG_POLLER_H__
 #define __MG_POLLER_H__
 
-#include <map>
+#include <unordered_map>
 #include <sys/epoll.h>
 
 namespace mg
@@ -23,7 +23,7 @@ namespace mg
         virtual bool hasChannel(Channel *channel) const;
 
     protected:
-        using ChannelMap = std::map<int, Channel *>;
+        using ChannelMap = std::unordered_map<int, Channel *>;
         ChannelMap _channels;
 
     private:
