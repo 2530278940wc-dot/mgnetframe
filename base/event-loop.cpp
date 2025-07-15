@@ -148,9 +148,6 @@ void mg::EventLoop::doPendingFunctions()
         this->_functions.swap(memo);
     }
     for (auto &x : memo)
-    {
         x();
-        std::function<void()>().swap(x);
-    }
     this->_callingPendingFunctions = false;
 }

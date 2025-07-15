@@ -9,14 +9,13 @@ mg::TcpConnection::TcpConnection(EventLoop *loop, const std::string &name, int s
                                  const InternetAddress &localAddress, const InternetAddress &peerAddress)
     : _loop(loop), _name(name), _socket(new Socket(sockfd)), _channel(new Channel(loop, sockfd)),
       _state(CONNECTING), _localAddress(localAddress), _peerAddress(peerAddress),
-      _userStat(0), _isReading(true), _maxReadBufferSize(maxBuffsize)
+      _userStat(0), _isReading(true), _maxReadBufferSize(maxBuffsize), _isRecycleClear(false)
 {
     this->_channel->setReadCallback(std::bind(&TcpConnection::handleRead, this, std::placeholders::_1));
     this->_channel->setCloseCallback(std::bind(&TcpConnection::handleClose, this));
     this->_channel->setErrorCallback(std::bind(&TcpConnection::handleError, this));
     this->_channel->setWriteCallback(std::bind(&TcpConnection::handleWrite, this));
     this->_socket->setKeepLive(true);
-    this->enableRecycleClear();
 }
 
 mg::TcpConnection::~TcpConnection()
@@ -108,6 +107,7 @@ void mg::TcpConnection::connectionEstablished()
     this->setConnectionState(CONNECTED);
     this->_channel->tie(shared_from_this());
     this->_channel->enableReading();
+    this->enableRecycleClear();
 
     // 执行用户自定义的连接建立时的回调
     if (this->_connectionCallback)
@@ -140,6 +140,7 @@ int mg::TcpConnection::getUserConnectionState()
 
 mg::TimerId mg::TcpConnection::runAt(TimeStamp time, std::function<void()> callback)
 {
+    this->enableRecycleClear();
     mg::TimerId id = this->_loop->runAt(time, std::move(callback));
     this->_timerIds.emplace_back(std::move(id), id._timer->expiration());
     LOG_DEBUG("{} runAt new TimerId {}", this->name(), id._sequence);
@@ -148,6 +149,7 @@ mg::TimerId mg::TcpConnection::runAt(TimeStamp time, std::function<void()> callb
 
 mg::TimerId mg::TcpConnection::runAfter(double delay, std::function<void()> callback)
 {
+    this->enableRecycleClear();
     mg::TimerId id = this->_loop->runAfter(delay, std::move(callback));
     this->_timerIds.emplace_back(std::move(id), id._timer->expiration());
     LOG_DEBUG("{} runAfter new TimerId {}", this->name(), id._sequence);
@@ -156,6 +158,7 @@ mg::TimerId mg::TcpConnection::runAfter(double delay, std::function<void()> call
 
 mg::TimerId mg::TcpConnection::runEvery(double interval, std::function<void()> callback)
 {
+    this->enableRecycleClear();
     mg::TimerId id = this->_loop->runEvery(interval, std::move(callback));
     this->_timerIds.emplace_back(std::move(id), mg::TimeStamp());
     LOG_DEBUG("{} runEvery new TimerId {}", this->name(), id._sequence);
@@ -164,6 +167,9 @@ mg::TimerId mg::TcpConnection::runEvery(double interval, std::function<void()> c
 
 void mg::TcpConnection::enableRecycleClear()
 {
+    if (this->_isRecycleClear)
+        return;
+    this->_isRecycleClear = true;
     this->runEvery(RECYCLE_INTERVAL, std::bind(&TcpConnection::recycleClear, this));
 }
 

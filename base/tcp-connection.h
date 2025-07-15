@@ -196,6 +196,7 @@ namespace mg
         std::vector<std::pair<mg::TimerId, mg::TimeStamp>> _timerIds; // 所有定时器集合
         bool _isReading;                                              // 是否监听读事件
         uint32_t _maxReadBufferSize;                                  // 缓冲区最大长度
+        bool _isRecycleClear;                                         // 是否开启定时回收无效定时器
     };
 };
 

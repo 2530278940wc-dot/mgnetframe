@@ -7,8 +7,8 @@ static std::string content;
 
 int main()
 {
-    mg::LogConfig logConfig("debug", "./log", "server.log");
-    INITLOG(logConfig);
+    // mg::LogConfig logConfig("debug", "./log", "server.log");
+    // INITLOG(logConfig);
     mg::EventLoop loop("http-loop");
     mg::HttpServer server(&loop, mg::InternetAddress("0.0.0.0", 18888), "http-server");
 
@@ -18,9 +18,7 @@ int main()
                                   response.setStatus(mg::http::HttpStatus::OK);
                                   response.setHeader("Content-Type", "text/html");
                                   response.setBody(content);
-                                  link->send(response);
-                                  if (request->getHeader("keep-alive") != "true")
-                                      link->shutdown(); //
+                                  link->send(response); //
                               });
 
     server.setConnectionCallback([](const mg::HttpConnectionPointer &link)
@@ -43,6 +41,7 @@ int main()
         file.close();
     }
 
+    server.setThreadNums(8);
     server.start();
     loop.loop();
     return 0;
