@@ -52,11 +52,11 @@ namespace mg
 
             void setStatus(HttpStatus status);
 
+            HttpStatus getStatus() const;
+
             template <typename T, typename U>
             void setHeader(T &&key, U &&value)
             {
-                if (this->type != HttpType::RESPONSE)
-                    return;
                 this->headers.insert(std::make_pair(std::forward<T>(key), std::make_pair(std::forward<U>(value), 0)));
             }
 

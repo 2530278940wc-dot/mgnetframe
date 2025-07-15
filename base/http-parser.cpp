@@ -95,6 +95,11 @@ void mg::http::HttpData::setStatus(HttpStatus status)
     this->status = status;
 }
 
+mg::http::HttpStatus mg::http::HttpData::getStatus() const
+{
+    return this->status;
+}
+
 std::string mg::http::HttpData::responseHead() const
 {
     if (this->type != HttpType::RESPONSE)
@@ -126,8 +131,7 @@ std::string mg::http::HttpData::requestHead() const
     std::stringstream request;
     request << this->method << " "
             << this->path << " "
-            << "HTTP/1." << this->version << " "
-            << "\r\n";
+            << "HTTP/1." << this->version << "\r\n";
     for (const auto &val : headers)
         request << val.first << ": " << val.second.first << "\r\n";
     return request.str();

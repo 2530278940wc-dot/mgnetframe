@@ -1,9 +1,33 @@
+/*
+ * Copyright (c) 2025 mogaitesheng
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the "Software"), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in all
+ * copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+ * SOFTWARE.
+ */
+
 #include "ws-connection.h"
 #include "log.h"
 #include "sha1.h"
 #include "base64.h"
 
 static const int WS_MAX_FRAME_SIZE = 1024 * 1024 * 1;
+
+#define WS_HANDSHAKE_TIMEOUT 10
 
 #include <random>
 
@@ -13,6 +37,19 @@ static uint32_t generateMaskKey()
     std::mt19937 gen(rd());
     std::uniform_int_distribution<uint32_t> dist(0, 0xffffffff);
     return dist(gen);
+}
+
+static std::string generateWebSocketKey()
+{
+    std::random_device rd;
+    std::mt19937 gen(rd());
+    std::uniform_int_distribution<> dist(0, 255);
+
+    u_char key[16] = {0};
+    for (int i = 0; i < 16; ++i)
+        key[i] = static_cast<unsigned char>(dist(gen));
+
+    return base64_encode(key, sizeof(key));
 }
 
 static bool frameToOpcode(mg::ws::FRAMETYPE type, mg::ws::OPCODE &opcode)
@@ -106,7 +143,8 @@ mg::ws::WebSocketConnection::WebSocketConnection(EventLoop *loop, const std::str
                                                  const InternetAddress &localAddress,
                                                  const InternetAddress &peerAddress)
     : TcpConnection(loop, name, sockfd, localAddress, peerAddress), _isClient(isClient),
-      _hasUpdate(false), _origin(""), _request(mg::http::HttpType::REQUEST), _type(FRAMETYPE::NONE_FRAME)
+      _hasUpdate(false), _origin(""), _request(isClient ? http::HttpType::RESPONSE : http::HttpType::REQUEST),
+      _type(FRAMETYPE::NONE_FRAME)
 {
     ;
 }
@@ -254,9 +292,42 @@ void mg::ws::WebSocketConnection::connectionEstablished()
     this->setConnectionState(CONNECTED);
     this->_channel->tie(shared_from_this());
     this->_channel->enableReading();
+    if (this->_isClient)
+        this->upgrade();
 }
 
 bool mg::ws::WebSocketConnection::handshake()
+{
+    return this->_isClient ? this->handshakeClient() : this->handshakeServer();
+}
+
+void mg::ws::WebSocketConnection::upgrade()
+{
+    mg::http::HttpData request(mg::http::HttpType::REQUEST);
+    request.setMethod(mg::http::HttpMethod::GET);
+    request.setVersion(1);
+    request.setPath("/");
+    request.setHeader("Host", this->peerAddress().toIpPort());
+    request.setHeader("Upgrade", "websocket");
+    request.setHeader("Connection", "Upgrade");
+    request.setHeader("Sec-WebSocket-Version", "13");
+    this->_secKey = generateWebSocketKey();
+    request.setHeader("Sec-WebSocket-Key", this->_secKey);
+    request.setHeader("Sec-WebSocket-Extensions", "permessage-deflate; client_max_window_bits");
+    request.setHeader("Origin", "mgnetframe");
+    this->mg::TcpConnection::send(request.request());
+
+    auto self = shared_from_this();
+    this->runAfter(WS_HANDSHAKE_TIMEOUT, [self]()
+                   {
+                       if (self->_hasUpdate)
+                           return;
+                       self->forceClose();
+                       LOG_ERROR("{} handshake timeout", self->name()); //
+                   });
+}
+
+bool mg::ws::WebSocketConnection::handshakeServer()
 {
     if (this->_request.getVersion() != 1) // is not Http/1.1
         return false;
@@ -305,22 +376,7 @@ bool mg::ws::WebSocketConnection::handshake()
     }
 
     // calculate Sec-Websocket-Accept key
-    uint32_t digest[5] = {0};
-    {
-        SHA1 sha;
-        sha.Input(acceptKey.data(), acceptKey.size());
-        sha.Result((unsigned *)digest);
-    }
-    for (int i = 0; i < 5; i++)
-    {
-        uint32_t value = digest[i];
-        char *bytes = (char *)&digest[i];
-        bytes[0] = (value >> 24) & 0xff;
-        bytes[1] = (value >> 16) & 0xff;
-        bytes[2] = (value >> 8) & 0xff;
-        bytes[3] = value & 0xff;
-    }
-    acceptKey = base64_encode((const u_char *)digest, 20);
+    acceptKey = this->generateAcceptKey(acceptKey);
 
     http::HttpData response(http::HttpType::RESPONSE);
     response.setStatus(http::HttpStatus::SWITCHING_PROTOCOLS);
@@ -333,6 +389,52 @@ bool mg::ws::WebSocketConnection::handshake()
     // clear http data
     this->_request = http::HttpData(http::HttpType::REQUEST);
     return true;
+}
+
+bool mg::ws::WebSocketConnection::handshakeClient()
+{
+    if (this->_request.getVersion() != 1) // is not Http/1.1
+        return false;
+
+    if (this->_request.getStatus() != http::HttpStatus::SWITCHING_PROTOCOLS)
+        return false;
+
+    // must have "Connection: Upgrade"
+    if (this->_request.getHeader("connection") != "Upgrade")
+        return false;
+
+    // must have "Upgrade: websocket"
+    if (this->_request.getHeader("upgrade") != "websocket")
+        return false;
+
+    // must have "Sec-WebSocket-Accept"
+    if (!this->_request.hasHeader("sec-websocket-accept"))
+        return false;
+    if (this->_request.getHeader("sec-websocket-accept") !=
+        this->generateAcceptKey(this->_secKey + WEBSOCKET_GUID))
+    {
+        return false;
+    }
+
+    return true;
+}
+
+std::string mg::ws::WebSocketConnection::generateAcceptKey(const std::string &key)
+{
+    uint32_t digest[5] = {0};
+    SHA1 sha;
+    sha.Input(key.data(), key.size());
+    sha.Result((unsigned *)digest);
+    for (int i = 0; i < 5; i++)
+    {
+        uint32_t value = digest[i];
+        char *bytes = (char *)&digest[i];
+        bytes[0] = (value >> 24) & 0xff;
+        bytes[1] = (value >> 16) & 0xff;
+        bytes[2] = (value >> 8) & 0xff;
+        bytes[3] = value & 0xff;
+    }
+    return base64_encode((const u_char *)digest, 20);
 }
 
 mg::ws::FRAMETYPE mg::ws::WebSocketConnection::getFrame()
