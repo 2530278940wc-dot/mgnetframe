@@ -34,10 +34,12 @@ namespace mg
     using Handler = BaseHandler<>;
     using TcpConnectionCallback = BaseHandler<const TcpConnectionPointer &>;
     using HttpConnectionCallback = BaseHandler<const HttpConnectionPointer &>;
+    using WsConnectionCallback = BaseHandler<const WebSocketConnectionPointer &>;
     using MessageDataCallback = BaseHandler<const TcpConnectionPointer &, Buffer *, TimeStamp>;
     using HttpMessageCallback = BaseHandler<const HttpConnectionPointer &, http::HttpData *, TimeStamp>;
     using WsMessageCallback = BaseHandler<const WebSocketConnectionPointer &, Buffer *, TimeStamp, ws::FRAMETYPE>;
     using WriteCompleteCallback = BaseHandler<const TcpConnectionPointer &>;
+    using WsWriteCompleteCallback = BaseHandler<const WebSocketConnectionPointer &>;
     using HttpCompleteCallback = BaseHandler<const HttpConnectionPointer &>;
     using ConnectionClosedCallback = BaseHandler<const TcpConnectionPointer &>;
     using HighWaterMarkCallback = BaseHandler<const TcpConnectionPointer &, int>;

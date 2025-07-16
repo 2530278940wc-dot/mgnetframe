@@ -227,15 +227,7 @@ void mg::TcpConnection::handleClose()
     this->setConnectionState(DISCONNECTED);
     this->_channel->disableAllEvents();
     this->clearTimer();
-    TcpConnectionPointer temp(shared_from_this());
-    if (this->_connectionCallback)
-        this->_connectionCallback(temp);
-    else
-        LOG_WARN("{} _connectionCallback not initial", this->_name);
-    if (this->_closeCallback)
-        this->_closeCallback(temp);
-    else
-        LOG_WARN("{} _closeCallback not initial", this->_name);
+    this->onClose();
 }
 
 void mg::TcpConnection::handleError()
@@ -379,4 +371,17 @@ void mg::TcpConnection::onWriteComplete()
 {
     if (_writeCompleteCallback)
         _loop->push(std::bind(_writeCompleteCallback, shared_from_this()));
+}
+
+void mg::TcpConnection::onClose()
+{
+    TcpConnectionPointer temp(shared_from_this());
+    if (this->_connectionCallback)
+        this->_connectionCallback(temp);
+    else
+        LOG_WARN("{} _connectionCallback not initial", this->_name);
+    if (this->_closeCallback)
+        this->_closeCallback(temp);
+    else
+        LOG_WARN("{} _closeCallback not initial", this->_name);
 }

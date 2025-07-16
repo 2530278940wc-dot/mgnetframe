@@ -177,6 +177,11 @@ namespace mg
          */
         virtual void onWriteComplete();
 
+        /**
+         * @brief 连接关闭时的回调
+         */
+        virtual void onClose();
+
         int _highWaterMark;                                           // 高水位阈值
         EventLoop *_loop;                                             // 所属的事件循环
         std::string _name;                                            // 连接名称

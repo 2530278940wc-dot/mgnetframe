@@ -21,6 +21,7 @@
  */
 
 #include "ws-connection.h"
+#include "event-loop.h"
 #include "log.h"
 #include "sha1.h"
 #include "base64.h"
@@ -242,8 +243,8 @@ void mg::ws::WebSocketConnection::onRead(TimeStamp time)
                 return;
             }
 
-            if (_connectionCallback)
-                _connectionCallback(this->shared_from_this());
+            if (_wsConnectionCallback)
+                _wsConnectionCallback(this->shared_from_this());
             this->_hasUpdate = true;
             LOG_INFO("[{}] handshake success, upgrade to websocket protocal", this->name());
             return;
@@ -261,9 +262,19 @@ const std::string &mg::ws::WebSocketConnection::host() const
     return this->_host;
 }
 
+void mg::ws::WebSocketConnection::setConnectionCallback(WsConnectionCallback callback)
+{
+    this->_wsConnectionCallback = std::move(callback);
+}
+
 void mg::ws::WebSocketConnection::setMessageCallback(WsMessageCallback callback)
 {
     this->_wsMessageCallback = std::move(callback);
+}
+
+void mg::ws::WebSocketConnection::setWriteCompleteCallback(WsWriteCompleteCallback callback)
+{
+    this->_wsWriteCompleteCallback = std::move(callback);
 }
 
 mg::WebSocketConnectionPointer mg::ws::WebSocketConnection::shared_from_this()
@@ -637,4 +648,23 @@ bool mg::ws::WebSocketConnection::makeFrame(const char *input, size_t len, mg::B
     }
 
     return true;
+}
+
+void mg::ws::WebSocketConnection::onWriteComplete()
+{
+    if (_wsWriteCompleteCallback)
+        _loop->push(std::bind(_wsWriteCompleteCallback, shared_from_this()));
+}
+
+void mg::ws::WebSocketConnection::onClose()
+{
+    auto temp = shared_from_this();
+    if (this->_wsConnectionCallback)
+        this->_wsConnectionCallback(temp);
+    else
+        LOG_WARN("{} _wsConnectionCallback not initial", this->_name);
+    if (this->_closeCallback)
+        this->_closeCallback(temp);
+    else
+        LOG_WARN("{} _closeCallback not initial", this->_name);
 }

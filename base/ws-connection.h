@@ -125,7 +125,11 @@ namespace mg
 
             const std::string &host() const;
 
+            void setConnectionCallback(WsConnectionCallback callback);
+
             void setMessageCallback(WsMessageCallback callback);
+
+            void setWriteCompleteCallback(WsWriteCompleteCallback callback);
 
             void connectionEstablished() override;
 
@@ -133,6 +137,10 @@ namespace mg
 
         private:
             void onRead(TimeStamp time) override;
+
+            void onWriteComplete() override;
+
+            void onClose() override;
 
             /**
              * @brief do the websocket handshake, http upgrade to websocket protocal
@@ -179,7 +187,9 @@ namespace mg
             mg::http::HttpData _request;    //only used for handshake
             mg::Buffer _messageBuffer;
             FRAMETYPE _type;
-            WsMessageCallback _wsMessageCallback;
+            WsConnectionCallback _wsConnectionCallback;
+            WsMessageCallback _wsMessageCallback;            
+            WsWriteCompleteCallback _wsWriteCompleteCallback;
             std::string _secKey;
         };
     }
