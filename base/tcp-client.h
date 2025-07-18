@@ -69,11 +69,11 @@ namespace mg
          */
         TcpConnectionPointer connection();
 
-    private:
+    protected:
         /**
          * @brief 新连接建立时执行的函数
          */
-        void newConnection(int sockfd);
+        virtual void newConnection(int sockfd);
 
         /**
          * @brief 移除连接时的回调
