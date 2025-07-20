@@ -4,10 +4,7 @@
 [![C++](https://img.shields.io/badge/C++-11-blue.svg)](https://en.wikipedia.org/wiki/C%2B%2B11)
 [![Platform](https://img.shields.io/badge/platform-Linux--x86__64-orange.svg)](#)
 
-一个基于C++11的高性能网络通信框架，支持 TCP、HTTP、WebSocket 等多种协议。
-
-## 项目概述
-mgnetframe 是一个基于 C++11 的网络通信框架，支持 TCP、HTTP、WebSocket 等多种协议。
+一个基于C++11的高性能网络通信框架，支持HTTP、WebSocket协议。
 
 ## 开发背景
 mgnetframe 网络框架是在参考 [muduo](https://github.com/chenshuo/muduo) 网络库的基础上开发完成的。muduo 是一个知名的 C++ 网络库，以其高性能、简洁的设计和良好的代码可读性著称。在开发 mgnetframe 时，借鉴了 muduo 的以下优秀设计：
