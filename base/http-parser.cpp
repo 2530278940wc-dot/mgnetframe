@@ -118,9 +118,10 @@ std::string mg::http::HttpData::response() const
     if (this->type != HttpType::RESPONSE)
         return "";
     std::stringstream response;
-    response << this->responseHead() << "Content-Length: "
-             << std::to_string(body.size()) << "\r\n\r\n"
-             << body;
+    response << this->responseHead();
+    if (body.size() > 0)
+        response << "Content-Length: " << std::to_string(body.size()) << "\r\n";
+    response << "\r\n" << body;
     return response.str();
 }
 
@@ -142,9 +143,10 @@ std::string mg::http::HttpData::request() const
     if (this->type != HttpType::REQUEST)
         return "";
     std::stringstream request;
-    request << this->requestHead() << "Content-Length: "
-            << std::to_string(body.size()) << "\r\n\r\n"
-            << body;
+    request << this->requestHead();
+    if (body.size() > 0)
+        request << "Content-Length: " << std::to_string(body.size()) << "\r\n";
+    request << "\r\n" << body;
     return request.str();
 }
 
