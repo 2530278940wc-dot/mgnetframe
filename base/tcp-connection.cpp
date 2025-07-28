@@ -107,7 +107,6 @@ void mg::TcpConnection::connectionEstablished()
     this->setConnectionState(CONNECTED);
     this->_channel->tie(shared_from_this());
     this->_channel->enableReading();
-    this->enableRecycleClear();
 
     // 执行用户自定义的连接建立时的回调
     if (this->_connectionCallback)
