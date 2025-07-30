@@ -3,6 +3,21 @@
 #include "channel.h"
 
 #include <sys/eventfd.h>
+#include <signal.h>
+
+namespace mg
+{
+    class IgonoreSignalPipe
+    {
+    public:
+        IgonoreSignalPipe()
+        {
+            ::signal(SIGPIPE, SIG_IGN);
+        }
+    };
+
+    static IgonoreSignalPipe ignoreSignalPipe;
+}
 
 __thread mg::EventLoop *t_loopInThisThread = nullptr;
 const int waitTime = 10000;
