@@ -284,11 +284,15 @@ mg::WebSocketConnectionPointer mg::ws::WebSocketConnection::shared_from_this()
 
 void mg::ws::WebSocketConnection::shutdown()
 {
+    if (this->_state != CONNECTED)
+        return;
     this->shutdown(STATUS_CODE_OK, "Normal Close");
 }
 
 void mg::ws::WebSocketConnection::shutdown(int status, const std::string &reason)
 {
+    if (this->_state != CONNECTED)
+        return;
     uint16_t code = static_cast<uint16_t>(status);
     code = ::htobe16(code);
     mg::Buffer buffer;
