@@ -65,7 +65,10 @@ void mg::TcpConnection::shutdown()
     if (_state == CONNECTED)
     {
         this->setConnectionState(DISCONNECTING);
-        _loop->run(std::bind(&TcpConnection::shutDownInOwnerLoop, this));
+        if (this->_sslComponent)
+            this->_sslComponent->shutdown();
+        else
+            _loop->run(std::bind(&TcpConnection::shutDownInOwnerLoop, this));
     }
 }
 
@@ -479,8 +482,12 @@ bool mg::TcpConnection::doHandshake()
 
 void mg::TcpConnection::handleSslError(int error)
 {
+#ifdef MG_HAVE_OPENSSL
     switch (error)
     {
+    case SSL_ERROR_NONE:
+        this->handleClose();
+        break;
     case SSL_ERROR_WANT_READ:
         this->startReadInLoop();
         break;
@@ -494,4 +501,5 @@ void mg::TcpConnection::handleSslError(int error)
         this->forceClose();
         break;
     }
+#endif
 }
