@@ -33,6 +33,15 @@ void mg::HttpServer::handleNewConnection(EventLoop *loop, const std::string &nam
                                          const mg::InternetAddress &peer)
 {
     HttpConnectionPointer connection = std::make_shared<http::HttpConnection>(loop, name, fd, local, peer);
+
+#ifdef MG_HAVE_OPENSSL
+    if (this->_sslContext)
+    {
+        auto component = std::make_shared<SslComponent>(fd, this->_sslContext->createSsl(), true);
+        connection->setComponent(std::move(component));
+    }
+#endif
+
     connection->setConnectionCallback(this->_httpConnectionCallback);
     connection->setMessageCallback(this->_httpMessageCallback);
     connection->setWriteCompleteCallback(this->_httpWriteCompleteCallback);

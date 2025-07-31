@@ -22,8 +22,6 @@ namespace mg
 
             void setWriteCompleteCallback(HttpCompleteCallback callback);
 
-            void connectionEstablished() override;
-
             void connectionDestoryed() override;
 
             void send(http::HttpData &data);
@@ -34,6 +32,8 @@ namespace mg
             void handleClose() override;
 
             void onWriteComplete() override;
+
+            void onConnectionEstablished() override;
 
         private:
             mg::http::HttpData _request;

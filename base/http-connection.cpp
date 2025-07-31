@@ -19,16 +19,6 @@ void mg::http::HttpConnection::setConnectionCallback(HttpConnectionCallback call
     this->_httpConnectionCallback = callback;
 }
 
-void mg::http::HttpConnection::connectionEstablished()
-{
-    this->setConnectionState(CONNECTED);
-    this->_channel->tie(shared_from_this());
-    this->_channel->enableReading();
-
-    if (this->_httpConnectionCallback)
-        this->_httpConnectionCallback(std::static_pointer_cast<HttpConnection>(shared_from_this()));
-}
-
 void mg::http::HttpConnection::connectionDestoryed()
 {
     LOG_TRACE("{} destroyed", this->_name);
@@ -105,4 +95,10 @@ void mg::http::HttpConnection::onWriteComplete()
         this->_httpWriteCompleteCallback(std::static_pointer_cast<HttpConnection>(shared_from_this()));
     else
         LOG_WARN("{} _httpWriteCompleteCallback not initial", this->_name);
+}
+
+void mg::http::HttpConnection::onConnectionEstablished()
+{
+    if (this->_httpConnectionCallback)
+        this->_httpConnectionCallback(std::static_pointer_cast<HttpConnection>(shared_from_this()));
 }
