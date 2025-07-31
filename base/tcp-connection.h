@@ -8,6 +8,7 @@
 #include "noncopyable.h"
 #include "buffer.h"
 #include "timer-id.h"
+#include "ssl-wrapper.h"
 
 #include <memory>
 #include <atomic>
@@ -15,6 +16,7 @@
 namespace mg
 {
     class EventLoop;
+    class SslComponent;
     class TcpConnection : noncopyable, public std::enable_shared_from_this<TcpConnection>
     {
     public:
@@ -50,17 +52,24 @@ namespace mg
         void forceClose();
 
         /**
+         * @brief ssl组件
+         * @param component
+         */
+        void setComponent(std::shared_ptr<SslComponent> component);
+
+        /**
          * @brief 发送数据
          * @param data 待发送的数据
          */
         void send(const std::string &data);
         void send(Buffer &data);
+        void send(void *data, int len);
 
         /**
          * @brief TcpServer接受到新连接需要处理的逻辑，这里放在TcpConnection类中，
          *        因为一个连接的建立与销毁的操作只与该链接有关
          */
-        virtual void connectionEstablished();
+        void connectionEstablished();
         virtual void connectionDestoryed();
 
         /**
@@ -178,9 +187,25 @@ namespace mg
         virtual void onWriteComplete();
 
         /**
+         * @brief 握手链接建立后进行的初始化操作
+         */
+        virtual void onConnectionEstablished();
+
+        /**
          * @brief 连接关闭时的回调
          */
         virtual void onClose();
+
+        /**
+         * @brief ssl握手
+         */
+        bool doHandshake();
+
+        /**
+         * @brief 根据SSL错误码处理响应错误
+         * @param error SSL错误码
+         */
+        void handleSslError(int error);
 
         int _highWaterMark;                                           // 高水位阈值
         EventLoop *_loop;                                             // 所属的事件循环
@@ -202,6 +227,7 @@ namespace mg
         bool _isReading;                                              // 是否监听读事件
         uint32_t _maxReadBufferSize;                                  // 缓冲区最大长度
         bool _isRecycleClear;                                         // 是否开启定时回收无效定时器
+        std::shared_ptr<mg::SslComponent> _sslComponent;              // ssl上下文
     };
 };
 

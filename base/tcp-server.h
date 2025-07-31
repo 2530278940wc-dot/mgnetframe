@@ -13,6 +13,8 @@
 
 namespace mg
 {
+    class SslContext;
+
     class TcpServer
     {
     public:
@@ -77,6 +79,11 @@ namespace mg
          */
         uint16_t getPort();
 
+        /**
+         * @brief 启用加密
+         */
+        bool enableTLS(std::shared_ptr<SslContext> context);
+
     protected:
         /**
          * @brief acceptor类需要的回调函数
@@ -114,6 +121,10 @@ namespace mg
         TcpConnectionCallback _connectionCallback;    // 新链接回调
         WriteCompleteCallback _writeCompleteCallback; // 写数据完成后回调
         MessageDataCallback _messgageDataCallback;    // 数据处理回调
+
+#ifdef MG_HAVE_OPENSSL
+        std::shared_ptr<SslContext> _sslContext; // OPENSSL上下文
+#endif
     };
 }
 

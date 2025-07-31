@@ -78,6 +78,11 @@ void mg::TcpConnection::forceClose()
     }
 }
 
+void mg::TcpConnection::setComponent(std::shared_ptr<SslComponent> component)
+{
+    this->_sslComponent = std::move(component);
+}
+
 void mg::TcpConnection::send(const std::string &data)
 {
     if (_state != CONNECTED)
@@ -101,6 +106,16 @@ void mg::TcpConnection::send(Buffer &data)
     }
 }
 
+void mg::TcpConnection::send(void *data, int len)
+{
+    if (_state != CONNECTED || len <= 0)
+        return;
+    if (_loop->isInOwnerThread())
+        this->sendInOwnerLoop(data, len);
+    else
+        _loop->run(std::bind((void (TcpConnection::*)(const void *, int))(&TcpConnection::sendInOwnerLoop), this, data, len));
+}
+
 void mg::TcpConnection::connectionEstablished()
 {
     // 这一部分是内置函数，需要将连接加入sub-eventloop中进行注册
@@ -108,9 +123,10 @@ void mg::TcpConnection::connectionEstablished()
     this->_channel->tie(shared_from_this());
     this->_channel->enableReading();
 
-    // 执行用户自定义的连接建立时的回调
-    if (this->_connectionCallback)
-        this->_connectionCallback(shared_from_this());
+    if (this->_sslComponent && !this->doHandshake())
+        return;
+
+    this->onConnectionEstablished();
 }
 
 void mg::TcpConnection::connectionDestoryed()
@@ -199,8 +215,16 @@ void mg::TcpConnection::setConnectionState(State state)
 
 void mg::TcpConnection::handleRead(TimeStamp time)
 {
-    int saveErrno = 0;
-    int len = this->_readBuffer.receive(this->_channel->fd(), saveErrno);
+    int saveErrno = 0, len = 0;
+    if (this->_sslComponent)
+    {
+        if (!this->_sslComponent->isHandshaked() && !this->doHandshake())
+            return;
+        len = this->_sslComponent->reveive(this->_readBuffer, saveErrno);
+    }
+    else
+        len = this->_readBuffer.receive(this->_channel->fd(), saveErrno);
+
     if (len > 0)
     {
         if (this->_channel->isReading() && (this->_readBuffer.readableBytes() > this->_maxReadBufferSize))
@@ -212,7 +236,12 @@ void mg::TcpConnection::handleRead(TimeStamp time)
             this->startReadInLoop();
     }
     else if (len == 0)
-        this->handleClose();
+    {
+        if (this->_sslComponent)
+            this->handleSslError(saveErrno);
+        else
+            this->handleClose();
+    }
     else
     {
         errno = saveErrno;
@@ -244,8 +273,16 @@ void mg::TcpConnection::handleWrite()
 {
     if (this->_channel->isWriting())
     {
-        int saveError = 0;
-        int len = _sendBuffer.send(_channel->fd(), saveError);
+        int saveError = 0, len = 0;
+        if (this->_sslComponent)
+        {
+            if (!this->_sslComponent->isHandshaked() && !this->doHandshake())
+                return;
+            len = this->_sslComponent->send(_sendBuffer, saveError);
+        }
+        else
+            len = _sendBuffer.send(_channel->fd(), saveError);
+
         if (len > 0)
         {
             _sendBuffer.retrieve(len);
@@ -260,7 +297,12 @@ void mg::TcpConnection::handleWrite()
             }
         }
         else
-            LOG_ERROR("{} {}", this->_name, ::strerror(saveError));
+        {
+            if (this->_sslComponent)
+                this->handleSslError(saveError);
+            else
+                LOG_ERROR("{} {}", this->_name, ::strerror(saveError));
+        }
     }
     else
         LOG_ERROR("{} don't need to send", this->_name);
@@ -274,6 +316,9 @@ void mg::TcpConnection::shutDownInOwnerLoop()
 
 void mg::TcpConnection::sendInOwnerLoop(const void *data, int len)
 {
+    if (len <= 0)
+        return;
+
     bool hasError = false;
     int remain = len, hasWrite = 0;
     if (_state == DISCONNECTED)
@@ -285,7 +330,20 @@ void mg::TcpConnection::sendInOwnerLoop(const void *data, int len)
     // 没有注册可写事件并且发送缓冲区为空
     if (!_channel->isWriting() && _sendBuffer.readableBytes() == 0)
     {
-        hasWrite = ::send(_channel->fd(), data, len, MSG_NOSIGNAL);
+        int saveError = 0;
+        if (this->_sslComponent)
+        {
+            if (!this->_sslComponent->isHandshaked() && !this->doHandshake())
+            {
+                this->_sendBuffer.append((char *)data, len);
+                this->_channel->enableWriting();
+                return;
+            }
+            hasWrite = this->_sslComponent->send(data, len, saveError);
+        }
+        else
+            hasWrite = ::send(_channel->fd(), data, len, MSG_NOSIGNAL);
+
         if (hasWrite >= 0)
         {
             remain = len - hasWrite;
@@ -295,10 +353,15 @@ void mg::TcpConnection::sendInOwnerLoop(const void *data, int len)
         else
         {
             hasWrite = 0;
-            if ((errno != EWOULDBLOCK) && (errno == EPIPE || errno == ECONNRESET))
+            if (this->_sslComponent)
+                this->handleSslError(saveError);
+            else
             {
-                hasError = true;
-                LOG_ERROR("{} Error: {}", this->_name, ::strerror(errno));
+                if ((errno != EWOULDBLOCK) && (errno == EPIPE || errno == ECONNRESET))
+                {
+                    hasError = true;
+                    LOG_ERROR("{} Error: {}", this->_name, ::strerror(errno));
+                }
             }
         }
     }
@@ -372,6 +435,13 @@ void mg::TcpConnection::onWriteComplete()
         _loop->push(std::bind(_writeCompleteCallback, shared_from_this()));
 }
 
+void mg::TcpConnection::onConnectionEstablished()
+{
+    // 执行用户自定义的连接建立时的回调
+    if (this->_connectionCallback)
+        this->_connectionCallback(shared_from_this());
+}
+
 void mg::TcpConnection::onClose()
 {
     TcpConnectionPointer temp(shared_from_this());
@@ -383,4 +453,45 @@ void mg::TcpConnection::onClose()
         this->_closeCallback(temp);
     else
         LOG_WARN("{} _closeCallback not initial", this->_name);
+}
+
+bool mg::TcpConnection::doHandshake()
+{
+    auto ret = this->_sslComponent->handshake();
+    switch (ret)
+    {
+    case SslComponent::HANDSHAKE_STATE::HANDSHAKE_CONTINUE_WRITE:
+        this->_channel->enableWriting();
+        break;
+    case SslComponent::HANDSHAKE_STATE::HANDSHAKE_CONTINUE_READ:
+        this->startReadInLoop();
+        break;
+    case SslComponent::HANDSHAKE_STATE::HANDSHAKE_ERROR:
+        LOG_ERROR("[{}] SSL handshake error", this->name());
+        this->forceClose();
+        break;
+    case SslComponent::HANDSHAKE_STATE::HANDSHAKE_NONE:
+        this->onConnectionEstablished();
+        return true;
+    }
+    return false;
+}
+
+void mg::TcpConnection::handleSslError(int error)
+{
+    switch (error)
+    {
+    case SSL_ERROR_WANT_READ:
+        this->startReadInLoop();
+        break;
+    case SSL_ERROR_WANT_WRITE:
+        this->_channel->enableWriting();
+        break;
+    case SSL_ERROR_SYSCALL:
+        this->handleError();
+        break;
+    default:
+        this->forceClose();
+        break;
+    }
 }

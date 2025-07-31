@@ -3,3 +3,4 @@ project(test)
 
 add_subdirectory(http)
 add_subdirectory(ws)
+add_subdirectory(wss)

@@ -1,5 +1,6 @@
 #include "tcp-server.h"
 #include "log.h"
+#include "ssl-wrapper.h"
 
 mg::TcpServer::TcpServer(EventLoop *loop, const InternetAddress &listenAddress, const std::string &name, int domain, int type)
     : _isStarted(false), _name(name), _loop(loop),
@@ -59,6 +60,18 @@ std::string mg::TcpServer::getIp()
 uint16_t mg::TcpServer::getPort()
 {
     return _address.port();
+}
+
+bool mg::TcpServer::enableTLS(std::shared_ptr<SslContext> context)
+{
+#ifdef MG_HAVE_OPENSSL
+    if (!context)
+        return false;
+    this->_sslContext = std::move(context);
+    return true;
+#else
+    return false;
+#endif
 }
 
 void mg::TcpServer::setThreadNums(int nums)
@@ -131,6 +144,15 @@ void mg::TcpServer::handleNewConnection(EventLoop *loop, const std::string &name
                                         const mg::InternetAddress &peer)
 {
     TcpConnectionPointer connection = std::make_shared<TcpConnection>(loop, name, fd, local, peer);
+
+#ifdef MG_HAVE_OPENSSL
+    if (this->_sslContext)
+    {
+        auto component = std::make_shared<SslComponent>(fd, this->_sslContext->createSsl(), true);
+        connection->setComponent(std::move(component));
+    }
+#endif
+
     connection->setConnectionCallback(this->_connectionCallback);
     connection->setMessageCallback(this->_messgageDataCallback);
     connection->setWriteCompleteCallback(this->_writeCompleteCallback);

@@ -302,15 +302,6 @@ void mg::ws::WebSocketConnection::shutdown(int status, const std::string &reason
     this->mg::TcpConnection::shutdown();
 }
 
-void mg::ws::WebSocketConnection::connectionEstablished()
-{
-    this->setConnectionState(CONNECTED);
-    this->_channel->tie(shared_from_this());
-    this->_channel->enableReading();
-    if (this->_isClient)
-        this->upgrade();
-}
-
 bool mg::ws::WebSocketConnection::handshake()
 {
     return this->_isClient ? this->handshakeClient() : this->handshakeServer();
@@ -437,7 +428,7 @@ bool mg::ws::WebSocketConnection::handshakeClient()
 std::string mg::ws::WebSocketConnection::generateAcceptKey(const std::string &key)
 {
     uint32_t digest[5] = {0};
-    SHA1 sha;
+    class SHA1 sha;
     sha.Input(key.data(), key.size());
     sha.Result((unsigned *)digest);
     for (int i = 0; i < 5; i++)
@@ -671,4 +662,10 @@ void mg::ws::WebSocketConnection::onClose()
         this->_closeCallback(temp);
     else
         LOG_WARN("{} _closeCallback not initial", this->_name);
+}
+
+void mg::ws::WebSocketConnection::onConnectionEstablished()
+{
+    if (this->_isClient)
+        this->upgrade();
 }

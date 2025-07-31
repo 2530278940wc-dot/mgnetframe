@@ -51,10 +51,19 @@ void mg::ws::WsServer::handleNewConnection(EventLoop *loop, const std::string &n
     mg::WebSocketConnectionPointer connection = std::make_shared<WebSocketConnection>(loop, name, fd, false,
                                                                                       local, peer);
 
+#ifdef MG_HAVE_OPENSSL
+    if (this->_sslContext)
+    {
+        auto component = std::make_shared<SslComponent>(fd, this->_sslContext->createSsl(), true);
+        connection->setComponent(std::move(component));
+    }
+#endif
+
     connection->setConnectionCallback(_wsConnectionCallback);
     connection->setMessageCallback(_wsMessageCallback);
     connection->setWriteCompleteCallback(_wsWriteCompleteCallback);
     connection->setCloseCallback(std::bind(&WsServer::removeConnection, this, std::placeholders::_1));
     this->_connectionMemo[name] = connection;
+
     loop->run(std::bind(&TcpConnection::connectionEstablished, connection.get()));
 }

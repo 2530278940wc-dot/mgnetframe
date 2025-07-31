@@ -67,6 +67,17 @@ add_custom_command(
 )
 add_custom_target(target_hiredis DEPENDS ${HIREDIS_INSTALL_DIR} target_lib_output_dir)
 
+#set if openssl exists
+find_package(OpenSSL)
+if(OPENSSL_FOUND)
+    include_directories(${OPENSSL_INCLUDE_DIR})
+    link_directories(${OPENSSL_LIBRARIES})
+    add_definitions(-DMG_HAVE_OPENSSL)
+    message(STATUS "OPENSSL_INCLUDE_PATH: ${OPENSSL_INCLUDE_DIR}")
+else()
+    message(WARNING "OPENSSL not found, SSL support disabled")
+endif()
+
 # install all third party libs
 add_custom_target(thirdparty_build
     DEPENDS
@@ -108,6 +119,9 @@ add_dependencies(mgnetframe thirdparty_build)
 # set linked library path
 target_link_directories(mgnetframe PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/lib)
 target_link_libraries(mgnetframe PUBLIC spdlog mysqlclient protobuf hiredis)
+if(OPENSSL_FOUND)
+    target_link_libraries(mgnetframe PUBLIC ${OPENSSL_LIBRARIES})
+endif()
 
 # make test
 add_subdirectory(test)

@@ -131,8 +131,6 @@ namespace mg
 
             void setWriteCompleteCallback(WsWriteCompleteCallback callback);
 
-            void connectionEstablished() override;
-
             void shutdown();
 
         private:
@@ -141,6 +139,8 @@ namespace mg
             void onWriteComplete() override;
 
             void onClose() override;
+
+            void onConnectionEstablished() override;
 
             /**
              * @brief do the websocket handshake, http upgrade to websocket protocal
