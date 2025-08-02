@@ -319,8 +319,8 @@ void mg::ws::WebSocketConnection::upgrade()
     request.setHeader("Sec-WebSocket-Version", "13");
     this->_secKey = generateWebSocketKey();
     request.setHeader("Sec-WebSocket-Key", this->_secKey);
-    request.setHeader("Sec-WebSocket-Extensions", "permessage-deflate; client_max_window_bits");
-    request.setHeader("Origin", "mgnetframe");
+    // request.setHeader("Sec-WebSocket-Extensions", "permessage-deflate; client_max_window_bits");
+    request.setHeader("server", "mgnetframe");
     this->mg::TcpConnection::send(request.request());
 
     auto self = shared_from_this();
