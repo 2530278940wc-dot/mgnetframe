@@ -128,7 +128,7 @@ std::shared_ptr<mg::SslContext> mg::SslContext::createClient(const std::string &
     }
 
     ::SSL_CTX_set_mode(sslCtx, SSL_MODE_ENABLE_PARTIAL_WRITE);
-    ::SSL_CTX_set_verify(sslCtx, SSL_VERIFY_PEER | SSL_VERIFY_FAIL_IF_NO_PEER_CERT, nullptr);
+    ::SSL_CTX_set_verify(sslCtx, SSL_VERIFY_PEER, nullptr);
     return std::shared_ptr<SslContext>(new SslContext(sslCtx), deleteSslContext);
 #else
     return nullptr;
