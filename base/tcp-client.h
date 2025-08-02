@@ -11,6 +11,7 @@
 namespace mg
 {
     class EventLoop;
+    class SslContext;
     class TcpClient : public noncopyable
     {
     public:
@@ -69,6 +70,12 @@ namespace mg
          */
         TcpConnectionPointer connection();
 
+        /**
+         * @brief ssl组件
+         * @param component
+         */
+        bool enableTLS(std::shared_ptr<SslContext> context);
+
     protected:
         /**
          * @brief 新连接建立时执行的函数
@@ -80,15 +87,16 @@ namespace mg
          */
         void removeConntction(const TcpConnectionPointer &connection);
 
-        EventLoop *_loop;                 // 所属时间循环
-        const std::string _name;          // 线程名
-        bool _connected;                  // 连接是否已建立
-        std::mutex _mutex;                // 保护_connection连接实例
-        TcpConnectionPointer _connection; // 连接实例
-        ConnectorPointer _connector;      // 连接器实例
-        bool _isIpv6;                     // 是否是IPV6地址
-        int _connectionID;                // 标识每一条连接
-        bool _retry;                      // 断开连接后是否重连
+        EventLoop *_loop;                        // 所属时间循环
+        const std::string _name;                 // 线程名
+        bool _connected;                         // 连接是否已建立
+        std::mutex _mutex;                       // 保护_connection连接实例
+        TcpConnectionPointer _connection;        // 连接实例
+        ConnectorPointer _connector;             // 连接器实例
+        bool _isIpv6;                            // 是否是IPV6地址
+        int _connectionID;                       // 标识每一条连接
+        bool _retry;                             // 断开连接后是否重连
+        std::shared_ptr<SslContext> _sslContext; // 加密套件
 
         /*-------以下是保存用户自定义的函数--------*/
         TcpConnectionCallback _connectionCallback;    // 新连接回调

@@ -63,5 +63,14 @@ void mg::ws::WsClient::newConnection(int sockfd)
         std::lock_guard<std::mutex> guard(_mutex);
         this->_connection = connection;
     }
+
+#ifdef MG_HAVE_OPENSSL
+    if (this->_sslContext)
+    {
+        auto component = std::make_shared<SslComponent>(sockfd, this->_sslContext->createSsl(), false);
+        connection->setComponent(std::move(component));
+    }
+#endif
+
     connection->connectionEstablished();
 }

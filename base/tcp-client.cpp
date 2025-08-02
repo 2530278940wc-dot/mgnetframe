@@ -102,6 +102,18 @@ bool mg::TcpClient::connected()
     return _connection && _connection->connected();
 }
 
+bool mg::TcpClient::enableTLS(std::shared_ptr<mg::SslContext> context)
+{
+#ifdef MG_HAVE_OPENSSL
+    if (!context)
+        return false;
+    this->_sslContext = std::move(context);
+    return true;
+#else
+    return false;
+#endif
+}
+
 mg::TcpConnectionPointer mg::TcpClient::connection()
 {
     std::lock_guard<std::mutex> guard(_mutex);
@@ -126,6 +138,15 @@ void mg::TcpClient::newConnection(int sockfd)
         std::lock_guard<std::mutex> guard(_mutex);
         this->_connection = connection;
     }
+
+#ifdef MG_HAVE_OPENSSL
+    if (this->_sslContext)
+    {
+        auto component = std::make_shared<SslComponent>(sockfd, this->_sslContext->createSsl(), false);
+        connection->setComponent(std::move(component));
+    }
+#endif
+
     connection->connectionEstablished();
 }
 

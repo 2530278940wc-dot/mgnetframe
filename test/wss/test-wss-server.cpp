@@ -12,7 +12,7 @@ int main()
     mg::LogConfig logConfig("debug", "./log", "server.log");
     INITLOG(logConfig);
     mg::EventLoop loop("ws-loop");
-    mg::ws::WsServer server(&loop, mg::InternetAddress(18888), "ws-server");
+    mg::ws::WsServer server(&loop, mg::InternetAddress(18889), "ws-server");
 
     auto context = mg::SslContext::createServer("../wss/server.crt", "../wss/server.key");
     if (!server.enableTLS(std::move(context)))
