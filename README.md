@@ -112,6 +112,11 @@ int main()
     mg::EventLoop loop("ws-loop");
     mg::ws::WsServer server(&loop, mg::InternetAddress(18888), "ws-server");
 
+    // use ssl for wss
+    // auto context = mg::SslContext::createServer("server.crt", "server.key");
+    // if (!server.enableTLS(std::move(context)))
+    //     return false;
+
     server.setMessageCallback(std::bind(&onMessage, std::placeholders::_1, std::placeholders::_2,
                                         std::placeholders::_3, std::placeholders::_4));
 
