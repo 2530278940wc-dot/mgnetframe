@@ -15,6 +15,10 @@ namespace mg
     public:
         Buffer(int initialSize = _initialSize);
 
+        Buffer(const Buffer &other);
+
+        Buffer &operator=(const Buffer &other);
+
         Buffer(Buffer &&other);
 
         Buffer &operator=(Buffer &&other);

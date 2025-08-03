@@ -13,6 +13,22 @@ mg::Buffer::Buffer(int initialSize)
     ;
 }
 
+mg::Buffer::Buffer(const Buffer &other)
+{
+    this->operator=(other);
+}
+
+mg::Buffer &mg::Buffer::operator=(const Buffer &other)
+{
+    if (this != &other)
+    {
+        this->_readIndex = other._readIndex;
+        this->_writeIndex = other._writeIndex;
+        this->_buffer = other._buffer;
+    }
+    return *this;
+}
+
 mg::Buffer::Buffer(Buffer &&other)
 {
     this->operator=(std::move(other));
@@ -20,12 +36,13 @@ mg::Buffer::Buffer(Buffer &&other)
 
 mg::Buffer &mg::Buffer::operator=(Buffer &&other)
 {
-    if (this == &other)
-        return *this;
-    this->_readIndex = other._readIndex;
-    this->_writeIndex = other._writeIndex;
-    this->_buffer = std::move(other._buffer);
-    other.retrieveAll();
+    if (this != &other)
+    {
+        this->_readIndex = other._readIndex;
+        this->_writeIndex = other._writeIndex;
+        this->_buffer = std::move(other._buffer);
+        other.retrieveAll();
+    }
     return *this;
 }
 
