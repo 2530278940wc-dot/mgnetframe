@@ -40,10 +40,12 @@ void mg::ThreadPool::append(Task task)
         task();
     else
     {
-        std::unique_lock<std::mutex> lock(this->_mutex);
-        this->_productor.wait(lock, [&]()
-                              { return this->_taskQueue.size() < this->_maxQueueSize; });
-        this->_taskQueue.push(std::move(task));
+        {
+            std::unique_lock<std::mutex> lock(this->_mutex);
+            this->_productor.wait(lock, [&]()
+                                  { return this->_taskQueue.size() < this->_maxQueueSize; });
+            this->_taskQueue.push(std::move(task));
+        }
         this->_consumer.notify_one();
     }
 }
