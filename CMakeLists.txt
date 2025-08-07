@@ -67,6 +67,22 @@ add_custom_command(
 )
 add_custom_target(target_hiredis DEPENDS ${HIREDIS_INSTALL_DIR} target_lib_output_dir)
 
+#install zlib
+set(ZLIB_INSTALL_DIR ${CMAKE_CURRENT_SOURCE_DIR}/zlib)
+set(ZLIB_INSTALL_TEMP_DIR ${CMAKE_BINARY_DIR}/zlib-1.3.1)
+add_custom_command(
+    OUTPUT ${ZLIB_INSTALL_DIR}
+    COMMAND ${CMAKE_COMMAND} -E make_directory ${ZLIB_INSTALL_DIR}
+    COMMAND ${CMAKE_COMMAND} -E remove_directory ${ZLIB_INSTALL_TEMP_DIR}
+    COMMAND ${CMAKE_COMMAND} -E make_directory ${ZLIB_INSTALL_TEMP_DIR}
+    COMMAND tar -xzvf ${CMAKE_CURRENT_SOURCE_DIR}/zlib-1.3.1.tar.gz -C ${CMAKE_BINARY_DIR}
+    COMMAND ${CMAKE_COMMAND} -E make_directory ${ZLIB_INSTALL_TEMP_DIR}/build
+    COMMAND cd ${ZLIB_INSTALL_TEMP_DIR}/build && cmake -DCMAKE_INSTALL_PREFIX="${ZLIB_INSTALL_DIR}" .. && make && make install
+    COMMAND mv ${ZLIB_INSTALL_DIR}/lib/libz* ${CMAKE_CURRENT_SOURCE_DIR}/lib
+    COMMENT "zlib installing..."
+)
+add_custom_target(target_zlib DEPENDS ${ZLIB_INSTALL_DIR} target_lib_output_dir)
+
 #set if openssl exists
 find_package(OpenSSL)
 if(OPENSSL_FOUND)
@@ -84,6 +100,7 @@ add_custom_target(thirdparty_build
         target_protobuf
         target_spdlog
         target_hiredis
+        target_zlib
 )
 
 # set if make shared library
@@ -96,6 +113,7 @@ set(INCLUDE_PATH
     ${CMAKE_CURRENT_SOURCE_DIR}/spdlog
     ${CMAKE_CURRENT_SOURCE_DIR}/protobuf/include
     ${CMAKE_CURRENT_SOURCE_DIR}/hiredis
+    ${CMAKE_CURRENT_SOURCE_DIR}/zlib/include
 )
 include_directories(${INCLUDE_PATH})
 message(STATUS "INCLUDE_PATH: ${INCLUDE_PATH}")
@@ -118,7 +136,7 @@ add_dependencies(mgnetframe thirdparty_build)
 
 # set linked library path
 target_link_directories(mgnetframe PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/lib)
-target_link_libraries(mgnetframe PUBLIC spdlog mysqlclient protobuf hiredis)
+target_link_libraries(mgnetframe PUBLIC spdlog mysqlclient protobuf hiredis z)
 if(OPENSSL_FOUND)
     target_link_libraries(mgnetframe PUBLIC ${OPENSSL_LIBRARIES})
 endif()

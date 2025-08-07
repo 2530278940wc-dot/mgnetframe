@@ -4,6 +4,7 @@ spdlog/
 lib/
 hiredis/
 libwebsockets/
+zlib/
 .vscode/
 test/*
 !test/CMakeLists*
