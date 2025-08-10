@@ -6,8 +6,12 @@ hiredis/
 libwebsockets/
 zlib/
 .vscode/
-test/*
-!test/CMakeLists*
-!test/*.h
-!test/*.cpp
+test/zlib-test/**
+test/wss/**
+test/ws/**
+test/http/**
+!/test/**/*.cpp
+!/test/**/*.h
+!/test/**/*.txt
+
 .github/chatmodes/mgnetframe.chatmode.md
