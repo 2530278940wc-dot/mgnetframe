@@ -113,12 +113,6 @@ namespace mg
         static const int _headSize = 4;       // 每个数据包的包头长度
         static const int _initialSize = 1024; // 缓冲区长度
 
-    private:
-        /**
-         * @brief 获取已经读取的数据大小
-         */
-        int hasReadBytes();
-
         /**
          * @brief 获取_buffer的地址
          * @return 返回_buffer的首地址指针
@@ -139,15 +133,28 @@ namespace mg
         void ensureWriteSpace(int len);
 
         /**
-         * @brief 调整buffer空间至少有len大小
-         */
-        void allocate(int len);
-
-        /**
          * @brief 取出所有可读数据
          */
         void retrieveAll();
 
+        /**
+         * @brief 移动写缓冲区指正
+         * @param len 移动大小
+         */
+        void addWriteBytes(int len);
+
+    private:
+        /**
+         * @brief 获取已经读取的数据大小
+         */
+        int hasReadBytes();
+
+        /**
+         * @brief 调整buffer空间至少有len大小
+         */
+        void allocate(int len);
+
+    private:
         std::vector<u_char> _buffer; // 缓冲区
         uint32_t _readIndex;         // 读取Buffer缓冲数据起始处
         uint32_t _writeIndex;        // 写入Buffer缓冲数据起始处
