@@ -229,10 +229,11 @@ int mg::SslComponent::reveive(mg::Buffer &output, int &saveError)
 {
 #ifdef MG_HAVE_OPENSSL
     int ret = 0, sum = 0;
-    char buffer[1024] = {0};
+    size_t chunkSize = 5120;
+    output.ensureWriteSpace(chunkSize);
     do
     {
-        ret = ::SSL_read(this->_ssl, buffer, sizeof(buffer));
+        ret = ::SSL_read(this->_ssl, output.writePeek(), output.writeableBytes());
         if (ret < 0)
         {
             saveError = ::SSL_get_error(this->_ssl, ret);
@@ -251,7 +252,9 @@ int mg::SslComponent::reveive(mg::Buffer &output, int &saveError)
                 return -1;
             }
         }
-        output.append(buffer, ret);
+        output.addWriteBytes(ret);
+        if (output.writeableBytes() == 0)
+            output.ensureWriteSpace(chunkSize);
         sum += ret;
     } while (ret > 0);
     if (sum == 0 && ret == 0)
