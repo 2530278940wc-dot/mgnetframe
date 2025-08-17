@@ -25,6 +25,7 @@
 
 #include "tcp-connection.h"
 #include "http-parser.h"
+#include "zlib.h"
 
 // https://github.com/disconnect/apache-websocket/blob/master/mod_websocket.c#L531
 #define WEBSOCKET_GUID "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
@@ -41,6 +42,7 @@
 #define FRAME_SET_FIN(BYTE)         (((BYTE) & 0x01) << 7)
 #define FRAME_SET_OPCODE(BYTE)      ((BYTE) & 0x0F)
 #define FRAME_SET_MASK(BYTE)        (((BYTE) & 0x01) << 7)
+#define FRAME_SET_RSV1(BYTE)        (((BYTE) & 0x01) << 6)
 
 #define STATUS_CODE_OK                1000
 #define STATUS_CODE_GOING_AWAY        1001
@@ -110,6 +112,8 @@ namespace mg
             PONG_FRAME =            8,
             INVALID_FRAME =         9
         };
+
+        class WebSocketDeflate;
 
         class WebSocketConnection final : public TcpConnection
         {
@@ -191,6 +195,50 @@ namespace mg
             WsMessageCallback _wsMessageCallback;            
             WsWriteCompleteCallback _wsWriteCompleteCallback;
             std::string _secKey;
+            std::shared_ptr<WebSocketDeflate> _deflate;
+            bool _compress;
+        };
+
+        class WebSocketDeflate
+        {
+        public:
+            WebSocketDeflate();
+
+            ~WebSocketDeflate();
+
+            bool isEnable() const;
+
+            bool initial(bool client);
+            
+            bool compress(const std::string& input, mg::Buffer& output);
+            bool compress(const char *input, size_t length, mg::Buffer& output);
+            
+            bool decompress(const std::string& input, mg::Buffer& output);
+            bool decompress(const char *input, size_t length, mg::Buffer& output);
+
+            bool parseExtensions(const std::string& extensionsHeader);
+
+            std::string generateResponse();
+
+        public:
+            //reference: https://datatracker.ietf.org/doc/html/rfc7692
+            static uint8_t const defaultServerMaxWindowBits = 15;
+            static uint8_t const defaultClientMaxWindowBits = 15;
+            static uint8_t const maxServerMaxWindowBits = 15;
+            static uint8_t const maxClientMaxWindowBits = 15;
+            static uint8_t const minServerMaxWindowBits = 8;
+            static uint8_t const minClientMaxWindowBits = 8;
+
+        private:
+            bool _isInitial;
+            bool _enable;
+            uint8_t _serverMaxWindowsBits;
+            uint8_t _clientMaxWindowsBits;
+            int _flush;
+            bool _serverNoContextTakeover;
+            bool _clientNoContextTakeover;
+            z_stream _compress;
+            z_stream _decompress;
         };
     }
 }

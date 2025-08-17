@@ -13,5 +13,6 @@ test/http/**
 !/test/**/*.cpp
 !/test/**/*.h
 !/test/**/*.txt
+.lingma/
 
 .github/chatmodes/mgnetframe.chatmode.md

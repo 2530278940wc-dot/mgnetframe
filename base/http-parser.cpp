@@ -3,6 +3,8 @@
 #include <iomanip>
 #include <strings.h>
 
+#include <unordered_set>
+
 mg::http::HttpData &mg::http::HttpData::operator=(HttpData &&other)
 {
     if (this != &other)
@@ -150,7 +152,7 @@ std::string mg::http::HttpData::request() const
     return request.str();
 }
 
-std::vector<std::string> mg::spilt(const std::string &str, const std::string &delimiter)
+std::vector<std::string> mg::split(const std::string &str, const std::string &delimiter)
 {
     if (delimiter.empty())
         return {str};
@@ -168,6 +170,35 @@ std::vector<std::string> mg::spilt(const std::string &str, const std::string &de
     if (!temp.empty())
         ret.push_back(temp);
     return ret;
+}
+
+std::vector<std::string> mg::split(const std::string &str, const std::vector<char> &delimiters)
+{
+    std::vector<std::string> result;
+    if (str.empty())
+        return result;
+
+    std::unordered_set<char> delimiterSet(delimiters.begin(), delimiters.end());
+
+    size_t start = 0;
+    for (size_t i = 0; i <= str.length(); ++i)
+    {
+        if (i == str.length() || delimiterSet.count(str[i]))
+        {
+            std::string temp = str.substr(start, i - start);
+            if (!temp.empty())
+                result.emplace_back(temp);
+            start = i + 1;
+        }
+    }
+
+    return result;
+}
+
+std::vector<std::string> mg::split(const std::string &str, const std::initializer_list<char> &delimiters)
+{
+    std::vector<char> spilters = delimiters;
+    return mg::split(str, spilters);
 }
 
 bool mg::http::urlDecode(const std::string &str, std::string &result)

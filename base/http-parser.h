@@ -100,7 +100,9 @@ namespace mg
         std::string urlEncode(const std::string &str);
     }
 
-    std::vector<std::string> spilt(const std::string &str, const std::string &delimiter);
+    std::vector<std::string> split(const std::string &str, const std::string &delimiter);
+    std::vector<std::string> split(const std::string &str, const std::vector<char> &delimiters);
+    std::vector<std::string> split(const std::string &str, const std::initializer_list<char> &delimiters);
 }
 
 #endif //__MG_HTTP_PACKET_PARSER_H__

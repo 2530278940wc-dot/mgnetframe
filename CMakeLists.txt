@@ -3,7 +3,8 @@ project(mgnetframe)
 
 set(CMAKE_CXX_STANDARD 11)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
-set(ENABLE_DEBUG_MODE ON)
+option(ENABLE_DEBUG_MODE "Enable debug mode" ON)
+option(ENABLE_ASAN "Enable AddressSanitizer" OFF)
 
 #set all third party lib output dir
 set(LIB_OUTPUT_DIR ${CMAKE_CURRENT_SOURCE_DIR}/lib)
@@ -128,7 +129,10 @@ set(FRAME_SRC ${BASE_SRC})
 
 if (ENABLE_DEBUG_MODE)
     add_definitions(-D_DEBUG)
-    set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -g -fsanitize=address")
+    set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -g")
+endif()
+if (ENABLE_ASAN)
+    set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -fsanitize=address")
 endif()
 
 add_library(mgnetframe ${FRAME_SRC})

@@ -31,6 +31,7 @@ static const int WS_MAX_FRAME_SIZE = 1024 * 1024 * 1;
 #define WS_HANDSHAKE_TIMEOUT 10
 
 #include <random>
+#include <sstream>
 
 static uint32_t generateMaskKey()
 {
@@ -145,7 +146,7 @@ mg::ws::WebSocketConnection::WebSocketConnection(EventLoop *loop, const std::str
                                                  const InternetAddress &peerAddress)
     : TcpConnection(loop, name, sockfd, localAddress, peerAddress), _isClient(isClient),
       _hasUpdate(false), _origin(""), _request(isClient ? http::HttpType::RESPONSE : http::HttpType::REQUEST),
-      _type(FRAMETYPE::NONE_FRAME)
+      _type(FRAMETYPE::NONE_FRAME), _deflate(new WebSocketDeflate()), _compress(false)
 {
     ;
 }
@@ -319,7 +320,7 @@ void mg::ws::WebSocketConnection::upgrade()
     request.setHeader("Sec-WebSocket-Version", "13");
     this->_secKey = generateWebSocketKey();
     request.setHeader("Sec-WebSocket-Key", this->_secKey);
-    // request.setHeader("Sec-WebSocket-Extensions", "permessage-deflate; client_max_window_bits");
+    request.setHeader("Sec-WebSocket-Extensions", "permessage-deflate; client_max_window_bits");
     request.setHeader("server", "mgnetframe");
     this->mg::TcpConnection::send(request.request());
 
@@ -381,6 +382,16 @@ bool mg::ws::WebSocketConnection::handshakeServer()
         return false;
     }
 
+    // chech if client need to use compression
+    if (this->_request.hasHeader("sec-websocket-extensions"))
+    {
+        const std::string &extensions = this->_request.getHeader("sec-websocket-extensions");
+        if (this->_deflate->parseExtensions(extensions))
+        {
+            this->_deflate->initial(this->_isClient);
+        }
+    }
+
     // calculate Sec-Websocket-Accept key
     acceptKey = this->generateAcceptKey(acceptKey);
 
@@ -390,6 +401,11 @@ bool mg::ws::WebSocketConnection::handshakeServer()
     response.setHeader("Connection", "Upgrade");
     response.setHeader("Upgrade", "websocket");
     response.setHeader("Date", mg::TimeStamp::now().toFormatString());
+
+    std::string extensions = this->_deflate->generateResponse();
+    if (!extensions.empty())
+        response.setHeader("Sec-WebSocket-Extensions", std::move(extensions));
+
     this->TcpConnection::send(response.response());
 
     // clear http data
@@ -420,6 +436,13 @@ bool mg::ws::WebSocketConnection::handshakeClient()
         this->generateAcceptKey(this->_secKey + WEBSOCKET_GUID))
     {
         return false;
+    }
+
+    // check server support compression
+    if (this->_request.hasHeader("sec-websocket-extensions"))
+    {
+        if (this->_deflate->parseExtensions(this->_request.getHeader("sec-websocket-extensions")))
+            this->_deflate->initial(this->_isClient);
     }
 
     return true;
@@ -453,6 +476,7 @@ mg::ws::FRAMETYPE mg::ws::WebSocketConnection::getFrame()
     OPCODE code = static_cast<OPCODE>(FRAME_GET_OPCODE(peek[0]));
     bool isFin = FRAME_GET_FIN(peek[0]);
     bool mask = FRAME_GET_MASK(peek[1]);
+    bool compress = FRAME_GET_RSV1(peek[0]);
 
     FRAMETYPE type = FRAMETYPE::INVALID_FRAME;
     switch (code)
@@ -498,6 +522,13 @@ mg::ws::FRAMETYPE mg::ws::WebSocketConnection::getFrame()
         return FRAMETYPE::INVALID_FRAME;
     }
 
+    // The "Per-Message Compressed" framing header bit is used on the first fragment of data messages to indicate
+    // whether the payload of the message is compressed by the PMCE or not.
+    if (type == FRAMETYPE::CONTINUATION_FRAME && compress)
+    {
+        return FRAMETYPE::INVALID_FRAME;
+    }
+
     int bodyLen = 0, headLen = 2; // at least 7 bits
     if (mask)
         headLen += 4;
@@ -511,6 +542,14 @@ mg::ws::FRAMETYPE mg::ws::WebSocketConnection::getFrame()
         payLoadlen > 125)
     {
         return FRAMETYPE::INVALID_FRAME;
+    }
+
+    if (this->_type == FRAMETYPE::NONE_FRAME &&
+        (type == FRAMETYPE::TEXT_FRAME ||
+         type == FRAMETYPE::BINARY_FRAME))
+    {
+        this->_type = type;
+        this->_compress = compress;
     }
 
     if (payLoadlen <= 125)
@@ -552,14 +591,23 @@ mg::ws::FRAMETYPE mg::ws::WebSocketConnection::getFrame()
     // get header
     this->_readBuffer.retrieve(headLen);
     // get message data
-    this->_messageBuffer.append(this->_readBuffer.retrieveAsString(bodyLen));
-
-    if (this->_type == FRAMETYPE::NONE_FRAME &&
-        (type == FRAMETYPE::TEXT_FRAME ||
-         type == FRAMETYPE::BINARY_FRAME))
+    if (this->_compress)
     {
-        this->_type = type;
+        if (!this->_deflate->isEnable())
+            return FRAMETYPE::INVALID_FRAME;
+
+        std::string temp = this->_readBuffer.retrieveAsString(bodyLen);
+        if (isFin)
+        {
+            uint8_t trailer[4] = {0x00, 0x00, 0xff, 0xff};
+            temp.append(reinterpret_cast<char *>(trailer), 4);
+        }
+
+        if (!this->_deflate->decompress(temp, this->_messageBuffer))
+            return FRAMETYPE::INVALID_FRAME;
     }
+    else
+        this->_messageBuffer.append(this->_readBuffer.retrieveAsString(bodyLen));
 
     // check we have received a complete frame
     if (isFin)
@@ -576,6 +624,7 @@ mg::ws::FRAMETYPE mg::ws::WebSocketConnection::getFrame()
             type = this->_type;
 
         this->_type = FRAMETYPE::NONE_FRAME;
+        this->_compress = false;
     }
 
     return type;
@@ -600,13 +649,30 @@ bool mg::ws::WebSocketConnection::makeFrame(const char *input, size_t len, mg::B
     if (!frameToOpcode(type, opcode))
         return false;
 
-    output.retrieve(output.readableBytes());
-    u_char head = FRAME_SET_FIN(isEnd) | FRAME_SET_OPCODE(static_cast<u_char>(opcode));
+    bool compress = this->_deflate->isEnable() &&
+                    (type == FRAMETYPE::TEXT_FRAME || type == FRAMETYPE::BINARY_FRAME);
+
+    output.retrieveAll();
+    u_char head = FRAME_SET_FIN(isEnd) |
+                  FRAME_SET_OPCODE(static_cast<u_char>(opcode)) |
+                  // only first frame can be set compressed
+                  FRAME_SET_RSV1(isStart && compress);
     output.append(reinterpret_cast<char *>(&head), sizeof(head));
 
     uint32_t maskKey = 0;
     if (this->_isClient)
         maskKey = generateMaskKey();
+
+    mg::Buffer temp;
+    if (compress)
+    {
+        if (!this->_deflate->compress(input, len, temp))
+            return false;
+        input = reinterpret_cast<char *>(temp.readPeek());
+        len = temp.readableBytes();
+        assert(len >= 4);
+        len -= 4;
+    }
 
     if (len < 126)
     {
@@ -668,4 +734,195 @@ void mg::ws::WebSocketConnection::onConnectionEstablished()
 {
     if (this->_isClient)
         this->upgrade();
+}
+
+mg::ws::WebSocketDeflate::WebSocketDeflate()
+    : _enable(false), _isInitial(false),
+      _serverMaxWindowsBits(15), _clientMaxWindowsBits(15),
+      _serverNoContextTakeover(false), _clientNoContextTakeover(false)
+{
+    ::memset(&this->_compress, 0, sizeof(this->_compress));
+    ::memset(&this->_decompress, 0, sizeof(this->_decompress));
+}
+
+mg::ws::WebSocketDeflate::~WebSocketDeflate()
+{
+    if (!this->_isInitial)
+        return;
+    ::deflateEnd(&this->_compress);
+    ::inflateEnd(&this->_decompress);
+}
+
+bool mg::ws::WebSocketDeflate::isEnable() const
+{
+    return this->_enable;
+}
+
+bool mg::ws::WebSocketDeflate::initial(bool client)
+{
+    if (this->_isInitial)
+        return true;
+
+    uint8_t deflateBits = client ? _clientMaxWindowsBits : _serverMaxWindowsBits;
+    uint8_t inflateBits = client ? _clientMaxWindowsBits : _serverMaxWindowsBits;
+
+    int ret = ::deflateInit2(&this->_compress,
+                             Z_DEFAULT_COMPRESSION,
+                             Z_DEFLATED,
+                             -1 * deflateBits,
+                             4,
+                             Z_DEFAULT_STRATEGY);
+    if (ret != Z_OK)
+    {
+        LOG_ERROR("deflateInit2 error : {}", ::zError(ret));
+        return false;
+    }
+
+    ret = ::inflateInit2(&this->_decompress, -1 * inflateBits);
+    if (ret != Z_OK)
+    {
+        ::deflateEnd(&this->_compress);
+        LOG_ERROR("deflateInit2 error : {}", ::zError(ret));
+        return false;
+    }
+
+    if ((this->_serverNoContextTakeover && !client) ||
+        (this->_clientNoContextTakeover && client))
+    {
+        this->_flush = Z_FULL_FLUSH;
+    }
+    else
+        this->_flush = Z_SYNC_FLUSH;
+
+    this->_isInitial = true;
+    return true;
+}
+
+bool mg::ws::WebSocketDeflate::compress(const std::string &input, mg::Buffer &output)
+{
+    return this->compress(input.data(), input.size(), output);
+}
+
+bool mg::ws::WebSocketDeflate::compress(const char *input, size_t length, mg::Buffer &output)
+{
+    if (!this->_isInitial)
+        return false;
+
+    if (length == 0)
+    {
+        u_char buff[6] = {0x02, 0x00, 0x00, 0x00, 0xff, 0xff};
+        output.append(reinterpret_cast<char *>(buff), 6);
+        return true;
+    }
+
+    this->_compress.avail_in = length;
+    this->_compress.next_in = reinterpret_cast<Byte *>(const_cast<char *>(input));
+
+    size_t chunkSize = 2048;
+    output.ensureWriteSpace(std::max(chunkSize, length));
+
+    do
+    {
+        int len = output.writeableBytes();
+        this->_compress.avail_out = len;
+        this->_compress.next_out = output.writePeek();
+        ::deflate(&this->_compress, this->_flush);
+        output.addWriteBytes(len - this->_compress.avail_out);
+        if (output.writeableBytes() == 0)
+            output.ensureWriteSpace(chunkSize);
+    } while (_compress.avail_out == 0);
+
+    return true;
+}
+
+bool mg::ws::WebSocketDeflate::decompress(const std::string &input, mg::Buffer &output)
+{
+    return this->decompress(input.data(), input.size(), output);
+}
+
+bool mg::ws::WebSocketDeflate::decompress(const char *input, size_t length, mg::Buffer &output)
+{
+    if (!this->_isInitial)
+        return false;
+
+    this->_decompress.avail_in = length;
+    this->_decompress.next_in = reinterpret_cast<Bytef *>(const_cast<char *>(input));
+
+    size_t chunkSize = 2048;
+    output.ensureWriteSpace(std::max(chunkSize, length));
+
+    int ret;
+    do
+    {
+        int len = output.writeableBytes();
+        this->_decompress.avail_out = len;
+        this->_decompress.next_out = output.writePeek();
+        ret = ::inflate(&_decompress, Z_SYNC_FLUSH);
+        if (ret == Z_NEED_DICT || ret == Z_DATA_ERROR || ret == Z_MEM_ERROR)
+        {
+            LOG_ERROR("decompress error : {}", ::zError(ret));
+            return false;
+        }
+        output.addWriteBytes(len - this->_decompress.avail_out);
+        if (output.writeableBytes() == 0)
+            output.ensureWriteSpace(chunkSize);
+    } while (this->_decompress.avail_out == 0);
+
+    return true;
+}
+
+bool mg::ws::WebSocketDeflate::parseExtensions(const std::string &extensionsHeader)
+{
+    std::vector<std::string> entry = mg::split(extensionsHeader, {';', ' '});
+    for (const auto &value : entry)
+    {
+        if (value == "permessage-deflate")
+            continue;
+        else if (value == "server_no_context_takeover")
+            this->_serverNoContextTakeover = true;
+        else if (value == "client_no_context_takeover")
+            this->_clientNoContextTakeover = true;
+        else if (value.find("server_max_window_bits") != value.npos)
+        {
+            std::vector<std::string> pair = mg::split(value, {'=', ' '});
+            int res = 0;
+            if (pair.size() > 1)
+                res = ::atoi(pair[1].c_str());
+            if (res < minServerMaxWindowBits || res > maxServerMaxWindowBits)
+                res = defaultServerMaxWindowBits;
+            this->_serverMaxWindowsBits = res;
+        }
+        else if (value.find("client_max_window_bits") != value.npos)
+        {
+            std::vector<std::string> pair = mg::split(value, {'=', ' '});
+            int res = 0;
+            if (pair.size() > 1)
+                res = ::atoi(pair[1].c_str());
+            if (res < minClientMaxWindowBits || res > maxClientMaxWindowBits)
+                res = defaultClientMaxWindowBits;
+            this->_clientMaxWindowsBits = res;
+        }
+        else
+            return false;
+    }
+    this->_enable = true;
+    return true;
+}
+
+std::string mg::ws::WebSocketDeflate::generateResponse()
+{
+    std::stringstream ss;
+    if (this->isEnable())
+    {
+        ss << "permessage-deflate";
+        if (this->_serverNoContextTakeover)
+            ss << "; server_no_context_takeover";
+        if (this->_clientNoContextTakeover)
+            ss << "; client_no_context_takeover";
+        if (this->_serverMaxWindowsBits < defaultServerMaxWindowBits)
+            ss << "; server_max_window_bits=" << this->_serverMaxWindowsBits;
+        if (this->_clientMaxWindowsBits < defaultClientMaxWindowBits)
+            ss << "; client_max_window_bits=" << this->_clientMaxWindowsBits;
+    }
+    return ss.str();
 }

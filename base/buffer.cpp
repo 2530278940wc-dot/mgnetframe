@@ -165,6 +165,12 @@ void mg::Buffer::retrieveAll()
     this->_writeIndex = this->_headSize;
 }
 
+void mg::Buffer::addWriteBytes(int len)
+{
+    assert(len <= this->writeableBytes());
+    this->_writeIndex += len;
+}
+
 std::string mg::Buffer::retrieveAllAsString()
 {
     return retrieveAsString(this->readableBytes());
