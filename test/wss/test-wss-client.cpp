@@ -4,7 +4,7 @@
 int main()
 {
     mg::EventLoop loop("loop");
-    mg::ws::WsClient client(mg::IPV6_DOMAIN, mg::TCP_SOCKET,
+    mg::ws::WsClient client(mg::IPV4_DOMAIN, mg::TCP_SOCKET,
                             &loop, mg::InternetAddress("0.0.0.0", 18889), "ws-client");
 
     auto context = mg::SslContext::createClient();
