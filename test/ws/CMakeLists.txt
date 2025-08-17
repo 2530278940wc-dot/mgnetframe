@@ -13,7 +13,6 @@ set(WS_SERVER_PATH
 set(WS_CLIENT_PATH 
     ${CMAKE_CURRENT_SOURCE_DIR}/test-client.cpp)
 
-set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -g -fsanitize=address")
 set(EXECUTABLE_OUTPUT_PATH ${CMAKE_CURRENT_SOURCE_DIR})
 
 add_executable(wsServer ${WS_SERVER_PATH})
