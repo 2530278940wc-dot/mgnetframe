@@ -9,7 +9,8 @@ mg::TcpConnection::TcpConnection(EventLoop *loop, const std::string &name, int s
                                  const InternetAddress &localAddress, const InternetAddress &peerAddress)
     : _loop(loop), _name(name), _socket(new Socket(sockfd)), _channel(new Channel(loop, sockfd)),
       _state(CONNECTING), _localAddress(localAddress), _peerAddress(peerAddress),
-      _userStat(0), _isReading(true), _maxReadBufferSize(maxBuffsize), _isRecycleClear(false)
+      _highWaterMark(0), _userStat(0), _isReading(true), _maxReadBufferSize(maxBuffsize),
+      _isRecycleClear(false)
 {
     this->_channel->setReadCallback(std::bind(&TcpConnection::handleRead, this, std::placeholders::_1));
     this->_channel->setCloseCallback(std::bind(&TcpConnection::handleClose, this));

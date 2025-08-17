@@ -818,8 +818,8 @@ bool mg::ws::WebSocketDeflate::compress(const char *input, size_t length, mg::Bu
     this->_compress.avail_in = length;
     this->_compress.next_in = reinterpret_cast<Byte *>(const_cast<char *>(input));
 
-    int chunkSize = 2048;
-    output.ensureWriteSpace(chunkSize);
+    size_t chunkSize = 2048;
+    output.ensureWriteSpace(std::max(chunkSize, length));
 
     do
     {
@@ -848,8 +848,8 @@ bool mg::ws::WebSocketDeflate::decompress(const char *input, size_t length, mg::
     this->_decompress.avail_in = length;
     this->_decompress.next_in = reinterpret_cast<Bytef *>(const_cast<char *>(input));
 
-    int chunkSize = 2024;
-    output.ensureWriteSpace(chunkSize);
+    size_t chunkSize = 2048;
+    output.ensureWriteSpace(std::max(chunkSize, length));
 
     int ret;
     do
