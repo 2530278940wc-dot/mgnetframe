@@ -607,7 +607,10 @@ mg::ws::FRAMETYPE mg::ws::WebSocketConnection::getFrame()
             return FRAMETYPE::INVALID_FRAME;
     }
     else
-        this->_messageBuffer.append(this->_readBuffer.retrieveAsString(bodyLen));
+    {
+        this->_messageBuffer.append(reinterpret_cast<char *>(this->_readBuffer.readPeek()), bodyLen);
+        this->_readBuffer.retrieve(bodyLen);
+    }
 
     // check we have received a complete frame
     if (isFin)

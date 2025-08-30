@@ -29,12 +29,12 @@ mg::Buffer &mg::Buffer::operator=(const Buffer &other)
     return *this;
 }
 
-mg::Buffer::Buffer(Buffer &&other)
+mg::Buffer::Buffer(Buffer &&other) noexcept
 {
     this->operator=(std::move(other));
 }
 
-mg::Buffer &mg::Buffer::operator=(Buffer &&other)
+mg::Buffer &mg::Buffer::operator=(Buffer &&other) noexcept
 {
     if (this != &other)
     {

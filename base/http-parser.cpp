@@ -370,6 +370,7 @@ int mg::http::parse(mg::Buffer &buf, mg::http::HttpData &package)
         package.headers[std::move(head)] = std::make_pair(std::string(headers[i].value, headers[i].value_len), 0);
     }
 
-    package.body = buf.retrieveAsString(ret + body_size).substr(ret);
+    buf.retrieve(ret);
+    package.body = buf.retrieveAsString(body_size);
     return ret;
 }

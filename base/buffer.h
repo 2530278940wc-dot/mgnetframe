@@ -19,9 +19,9 @@ namespace mg
 
         Buffer &operator=(const Buffer &other);
 
-        Buffer(Buffer &&other);
+        Buffer(Buffer &&other) noexcept;
 
-        Buffer &operator=(Buffer &&other);
+        Buffer &operator=(Buffer &&other) noexcept;
 
         /**
          * @brief 获取缓冲区中可读数据的起始地址

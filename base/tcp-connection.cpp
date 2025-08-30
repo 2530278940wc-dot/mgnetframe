@@ -106,7 +106,7 @@ void mg::TcpConnection::send(Buffer &data)
     else
     {
         std::string buffer = data.retrieveAllAsString();
-        _loop->run(std::bind((void (TcpConnection::*)(const std::string &))(&TcpConnection::sendInOwnerLoop), this, buffer));
+        _loop->run(std::bind((void (TcpConnection::*)(const std::string &))(&TcpConnection::sendInOwnerLoop), this, std::move(buffer)));
     }
 }
 
