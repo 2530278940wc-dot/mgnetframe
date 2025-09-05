@@ -1,5 +1,4 @@
 #include "tcp-connection.h"
-#include "event-loop.h"
 #include "log.h"
 
 #define RECYCLE_INTERVAL 30
@@ -87,37 +86,17 @@ void mg::TcpConnection::setComponent(std::shared_ptr<SslComponent> component)
     this->_sslComponent = std::move(component);
 }
 
-void mg::TcpConnection::send(const std::string &data)
-{
-    if (_state != CONNECTED)
-        return;
-    if (_loop->isInOwnerThread())
-        this->sendInOwnerLoop(data);
-    else
-        _loop->run(std::bind((void (TcpConnection::*)(const std::string &))(&TcpConnection::sendInOwnerLoop), this, data));
-}
-
 void mg::TcpConnection::send(Buffer &data)
 {
-    if (_state != CONNECTED)
-        return;
-    if (_loop->isInOwnerThread())
-        this->sendInOwnerLoop(data.retrieveAllAsString());
-    else
-    {
-        std::string buffer = data.retrieveAllAsString();
-        _loop->run(std::bind((void (TcpConnection::*)(const std::string &))(&TcpConnection::sendInOwnerLoop), this, std::move(buffer)));
-    }
+    this->send(data.retrieveAllAsString());
 }
 
 void mg::TcpConnection::send(void *data, int len)
 {
     if (_state != CONNECTED || len <= 0)
         return;
-    if (_loop->isInOwnerThread())
-        this->sendInOwnerLoop(data, len);
-    else
-        _loop->run(std::bind((void (TcpConnection::*)(const void *, int))(&TcpConnection::sendInOwnerLoop), this, data, len));
+    assert(_loop->isInOwnerThread());
+    this->sendInOwnerLoop(data, len);
 }
 
 void mg::TcpConnection::connectionEstablished()

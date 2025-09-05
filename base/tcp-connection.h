@@ -1,6 +1,7 @@
 #ifndef __MG_TCP_CONNECTION_H__
 #define __MG_TCP_CONNECTION_H__
 
+#include "event-loop.h"
 #include "socket.h"
 #include "channel.h"
 #include "inet-address.h"
@@ -61,8 +62,14 @@ namespace mg
          * @brief 发送数据
          * @param data 待发送的数据
          */
-        void send(const std::string &data);
+        template <typename T,
+                  typename = typename std::enable_if<
+                      std::is_same<typename std::decay<T>::type, std::string>::value>::type>
+        void send(T &&data);
         void send(Buffer &data);
+        /**
+         * @brief 只能在链接所属线程内发送
+         */
         void send(void *data, int len);
 
         /**
@@ -229,6 +236,17 @@ namespace mg
         bool _isRecycleClear;                                         // 是否开启定时回收无效定时器
         std::shared_ptr<mg::SslComponent> _sslComponent;              // ssl上下文
     };
+
+    template <typename T, typename>
+    inline void TcpConnection::send(T &&data)
+    {
+        if (_state != CONNECTED)
+            return;
+        if (_loop->isInOwnerThread())
+            this->sendInOwnerLoop(data);
+        else
+            _loop->run(std::bind((void (TcpConnection::*)(const std::string &))(&TcpConnection::sendInOwnerLoop), this, std::forward<T>(data)));
+    }
 };
 
 #endif //__MG_TCP_CONNECTION_H__

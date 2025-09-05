@@ -123,7 +123,7 @@ namespace mg
 
             void send(const std::string &data, FRAMETYPE type);
 
-            void send(const char *data, size_t len, FRAMETYPE type);
+            void send(const void *data, size_t len, FRAMETYPE type);
 
             const std::string &origin() const;
 

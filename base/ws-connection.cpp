@@ -156,7 +156,7 @@ void mg::ws::WebSocketConnection::send(const std::string &data, FRAMETYPE type)
     this->send(data.data(), data.size(), type);
 }
 
-void mg::ws::WebSocketConnection::send(const char *data, size_t len, FRAMETYPE type)
+void mg::ws::WebSocketConnection::send(const void *data, size_t len, FRAMETYPE type)
 {
     if (type == FRAMETYPE::TEXT_FRAME &&
         utf8_check((u_char *)data, len))
@@ -170,7 +170,8 @@ void mg::ws::WebSocketConnection::send(const char *data, size_t len, FRAMETYPE t
     for (int i = 0; i < chunk; i++)
     {
         int current = std::min<int>(len - i * WS_MAX_FRAME_SIZE, WS_MAX_FRAME_SIZE);
-        if (!this->makeFrame(data + i * WS_MAX_FRAME_SIZE, current, buffer, i == 0, i == chunk - 1, type))
+        if (!this->makeFrame(static_cast<const char *>(data) + i * WS_MAX_FRAME_SIZE,
+                             current, buffer, i == 0, i == chunk - 1, type))
         {
             this->shutdown(STATUS_CODE_INTERNAL_ERROR, "");
             return;
@@ -195,7 +196,7 @@ void mg::ws::WebSocketConnection::onRead(TimeStamp time)
                 {
                     if (this->_wsMessageCallback)
                         this->_wsMessageCallback(this->shared_from_this(), &this->_messageBuffer, time, type);
-                    this->_messageBuffer.retrieve(this->_messageBuffer.readableBytes());
+                    this->_messageBuffer.retrieveAll();
                 }
                 break;
             }
@@ -208,7 +209,8 @@ void mg::ws::WebSocketConnection::onRead(TimeStamp time)
             }
             case FRAMETYPE::PING_FRAME:
             {
-                this->send(this->_messageBuffer.retrieveAllAsString(), FRAMETYPE::PONG_FRAME);
+                this->send(this->_messageBuffer.readPeek(), this->_messageBuffer.readableBytes(), FRAMETYPE::PONG_FRAME);
+                this->_messageBuffer.retrieveAll();
                 break;
             }
             case FRAMETYPE::PONG_FRAME:
@@ -299,7 +301,7 @@ void mg::ws::WebSocketConnection::shutdown(int status, const std::string &reason
     mg::Buffer buffer;
     buffer.append(reinterpret_cast<char *>(&code), sizeof(code));
     buffer.append(reason);
-    this->send(buffer.retrieveAllAsString(), FRAMETYPE::CLOSE_FRAME);
+    this->send(buffer.readPeek(), buffer.readableBytes(), FRAMETYPE::CLOSE_FRAME);
     this->mg::TcpConnection::shutdown();
 }
 
