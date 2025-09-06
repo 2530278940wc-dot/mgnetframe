@@ -7,7 +7,8 @@
 std::shared_ptr<mg::EventLoop> loop;
 std::shared_ptr<mg::ws::WsClient> client;
 std::queue<std::string> sendQueue;
-std::string prev(1048576, '0');
+int maxsize = 1048576;
+std::string prev;
 
 void sighandle(int sig)
 {
@@ -40,6 +41,8 @@ int main()
                                                                {
                                                                    if (sendQueue.size() > 10)
                                                                        return;
+                                                                   int size = ::rand() % maxsize;
+                                                                   prev.resize(size);
                                                                    for (int i = 0; i < prev.size(); i++)
                                                                        prev[i] = '0' + rand() % 26;
                                                                    sendQueue.push(prev);
@@ -47,8 +50,11 @@ int main()
                                                                });
                                       }
                                       else
+                                      {
+                                          std::queue<std::string>().swap(sendQueue);
                                           std::cout << mg::TimeStamp::now().toFormatString() << " "
-                                                    << "disconnected from " << connection->peerAddress().toIpPort() << std::endl; //
+                                                    << "disconnected from " << connection->peerAddress().toIpPort() << std::endl;
+                                      } //
                                   });
 
     client->setMessageCallback([](const mg::WebSocketConnectionPointer &con, mg::Buffer *message,
@@ -59,6 +65,8 @@ int main()
                                    assert(sendQueue.front() == msg);
                                    sendQueue.pop(); //
                                });
+
+    client->enableRetry();
     client->connect();
     loop->loop();
     return 0;
