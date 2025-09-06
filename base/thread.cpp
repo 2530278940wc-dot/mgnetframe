@@ -1,7 +1,7 @@
 #include "thread.h"
 #include "current-thread.h"
 
-#include <semaphore.h>
+#include <future>
 
 std::atomic<int32_t> mg::Thread::_threadIndex(0);
 
@@ -21,16 +21,15 @@ mg::Thread::~Thread()
 void mg::Thread::start()
 {
     _start = true;
-    sem_t semephore;
-    sem_init(&semephore, false, 0);
+    std::promise<int> promise;
+    std::future<int> future = promise.get_future();
     _thread = std::shared_ptr<std::thread>(new std::thread(
         [&]()
         {
-            this->_tid = currentThread::tid();
-            sem_post(&semephore);
-            this->_function(); // 执行入口函数
+            promise.set_value(currentThread::tid());
+            this->_function();
         }));
-    sem_wait(&semephore);
+    this->_tid = future.get();
 }
 
 void mg::Thread::join()

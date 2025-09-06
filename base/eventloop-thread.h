@@ -4,9 +4,7 @@
 #include "thread.h"
 
 #include <functional>
-#include <mutex>
-#include <condition_variable>
-#include <semaphore>
+#include <future>
 
 namespace mg
 {
@@ -29,8 +27,7 @@ namespace mg
         std::string _name;
         bool _quit;
         Thread _thread;
-        std::mutex _mutex;
-        std::condition_variable _condition;
+        std::promise<EventLoop *> _promise;
         ThreadInitialFunction _callback;
     };
 };
