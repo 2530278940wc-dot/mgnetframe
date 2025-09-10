@@ -21,7 +21,7 @@ namespace mg
          * @param con 待发送链接
          * @param data 待接收数据的存放容器
          */
-        bool reveive(const mg::TcpConnectionPointer con, std::string &data);
+        bool receive(const mg::TcpConnectionPointer con, std::string &data);
 
     private:
         int headSize = 4;

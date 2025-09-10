@@ -203,7 +203,7 @@ void mg::TcpConnection::handleRead(TimeStamp time)
     {
         if (!this->_sslComponent->isHandshaked() && !this->doHandshake())
             return;
-        len = this->_sslComponent->reveive(this->_readBuffer, saveErrno);
+        len = this->_sslComponent->receive(this->_readBuffer, saveErrno);
     }
     else
         len = this->_readBuffer.receive(this->_channel->fd(), saveErrno);

@@ -204,7 +204,7 @@ void mg::ws::WebSocketConnection::onRead(TimeStamp time)
             {
                 uint16_t reason = this->_messageBuffer.readUInt16();
                 this->shutdown();
-                LOG_INFO("{} reveive close frame, code: {}", this->name(), reason);
+                LOG_INFO("{} receive close frame, code: {}", this->name(), reason);
                 return;
             }
             case FRAMETYPE::PING_FRAME:

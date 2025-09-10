@@ -225,7 +225,7 @@ mg::SslComponent::HANDSHAKE_STATE mg::SslComponent::handshake()
 #endif
 }
 
-int mg::SslComponent::reveive(mg::Buffer &output, int &saveError)
+int mg::SslComponent::receive(mg::Buffer &output, int &saveError)
 {
 #ifdef MG_HAVE_OPENSSL
     int ret = 0, sum = 0;

@@ -14,7 +14,7 @@ bool mg::TcpPacketParser::send(const mg::TcpConnectionPointer con, const std::st
     return true;
 }
 
-bool mg::TcpPacketParser::reveive(const mg::TcpConnectionPointer con, std::string &data)
+bool mg::TcpPacketParser::receive(const mg::TcpConnectionPointer con, std::string &data)
 {
     if (con->_readBuffer.readableBytes() < headSize)
         return false;

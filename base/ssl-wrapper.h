@@ -105,7 +105,7 @@ namespace mg
 
         HANDSHAKE_STATE handshake();
 
-        int reveive(mg::Buffer &output, int &saveError);
+        int receive(mg::Buffer &output, int &saveError);
 
         int send(mg::Buffer &input, int &saveError);
 
