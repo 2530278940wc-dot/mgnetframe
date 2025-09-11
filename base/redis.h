@@ -91,6 +91,8 @@ namespace mg
         friend class RedisConnectionPool;
 
     public:
+        RedisConnection();
+
         ~RedisConnection();
 
         bool connect(const std::string &ip, uint16_t port, const std::string &password,

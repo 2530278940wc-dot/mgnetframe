@@ -2,6 +2,13 @@
 
 #include <sstream>
 
+mg::RedisConnection::RedisConnection() : _ip(), _port(0), _password(), _db(0),
+                                         _context(nullptr), _reply(nullptr),
+                                         _temp(), _lastExecTime(0)
+{
+    ;
+}
+
 mg::RedisConnection::~RedisConnection()
 {
     if (this->_context)
