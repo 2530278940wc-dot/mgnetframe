@@ -73,7 +73,7 @@ bool mg::MysqlConnectionPool::start(int keeplive)
 void mg::MysqlConnectionPool::quit()
 {
     if (this->_thread)
-        _loop->quit();
+        this->_thread.reset();
 }
 
 std::shared_ptr<mg::Mysql> mg::MysqlConnectionPool::getHandle()

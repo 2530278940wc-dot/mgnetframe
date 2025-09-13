@@ -94,7 +94,7 @@ bool mg::RedisConnectionPool::start()
 void mg::RedisConnectionPool::quit()
 {
     if (this->_thread)
-        this->_loop->quit();
+        this->_thread.reset();
 }
 
 std::shared_ptr<mg::RedisConnection> mg::RedisConnectionPool::getHandle()
