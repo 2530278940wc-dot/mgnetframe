@@ -2,7 +2,7 @@
 #include <string.h>
 
 mg::Mysql::Mysql() : _handle(mysql_init(nullptr)), _res(nullptr),
-                     _row(nullptr), _field(nullptr), _alvieTime(0),
+                     _row(nullptr), _field(nullptr), _aliveTime(0),
                      _stmt(nullptr), _bind_param(nullptr), _store_bind(nullptr)
 {
     mysql_set_character_set(_handle, "utf8");
@@ -28,48 +28,49 @@ bool mg::Mysql::connect(const std::string &username, const std::string &password
 
 mg::AnyType mg::Mysql::getData(const std::string &fieldname)
 {
-    if (!_res || !_field)
+    try
     {
-        LOG_ERROR("Result set or field is null");
-        return AnyType();
-    }
-
-    int index = -1, colNums = mysql_num_fields(_res);
-    for (int i = 0; i < colNums; i++)
-    {
-        if (!::strcmp(fieldname.c_str(), _field[i].name))
+        if (!_res || !_field)
         {
-            index = i;
-            break;
+            LOG_ERROR("Result set or field is null");
+            return AnyType();
         }
+
+        int index = -1, colNums = mysql_num_fields(_res);
+        for (int i = 0; i < colNums; i++)
+        {
+            if (!::strcmp(fieldname.c_str(), _field[i].name))
+            {
+                index = i;
+                break;
+            }
+        }
+        if (index == -1)
+        {
+            LOG_ERROR("Unknown Column: {}", fieldname);
+            return AnyType();
+        }
+
+        MYSQL_BIND *bind = this->_store_bind + index;
+        if (!bind->buffer)
+        {
+            LOG_ERROR("Buffer for column {} is null", fieldname);
+            return AnyType();
+        }
+
+        if (!bind->length)
+        {
+            LOG_ERROR("Length for column {} is null", fieldname);
+            return AnyType();
+        }
+
+        return AnyType(static_cast<char *>(bind->buffer), *(bind->length));
     }
-    if (index == -1)
+    catch (const std::exception &e)
     {
-        LOG_ERROR("Unknown Column: {}", fieldname);
+        LOG_ERROR("Exception in getData: {}", e.what());
         return AnyType();
     }
-
-    MYSQL_BIND *bind = this->_store_bind + index;
-    if (!bind->buffer)
-    {
-        LOG_ERROR("Buffer for column {} is null", fieldname);
-        return AnyType();
-    }
-
-    return AnyType(static_cast<char *>(bind->buffer), *(bind->length));
-}
-
-bool mg::Mysql::query(const std::string &sql)
-{
-    freeResult();
-    if (mysql_real_query(_handle, sql.c_str(), sql.size()))
-    {
-        LOG_ERROR("\nQuery: {}\nErrno: {}\nErrors: {}", sql, mysql_errno(_handle), mysql_error(_handle));
-        return false;
-    }
-    _res = mysql_store_result(_handle);
-    _field = mysql_fetch_fields(_res);
-    return true;
 }
 
 bool mg::Mysql::next()
@@ -87,19 +88,32 @@ bool mg::Mysql::next()
     {
         MYSQL_BIND *bind = &this->_store_bind[i];
         uint32_t real_length = *bind->length;
-        if (real_length < 0)
-            return false;
         if (bind->buffer == nullptr || (bind->buffer_length < real_length))
         {
             char *free_buffer = static_cast<char *>(bind->buffer);
             SAFE_DELETE_ARRAY(free_buffer);
-            bind->buffer = new char[real_length]();
-            bind->buffer_length = real_length;
+            bind->buffer = new char[real_length << 1]();
+            bind->buffer_length = real_length << 1;
+            goto next;
+        }
+        switch (bind->buffer_type)
+        {
+        case MYSQL_TYPE_STRING:
+        case MYSQL_TYPE_VAR_STRING:
+        case MYSQL_TYPE_VARCHAR:
+        case MYSQL_TYPE_BLOB:
+        case MYSQL_TYPE_TINY_BLOB:
+        case MYSQL_TYPE_MEDIUM_BLOB:
+        case MYSQL_TYPE_LONG_BLOB:
+        {
+        next:
             if (mysql_stmt_fetch_column(this->_stmt, bind, i, 0))
             {
                 LOG_ERROR("mysql_stmt_fetch_column: {}", mysql_stmt_error(_stmt));
                 return false;
             }
+            break;
+        }
         }
     }
     return true;
@@ -107,27 +121,45 @@ bool mg::Mysql::next()
 
 bool mg::Mysql::transaction()
 {
-    return mysql_autocommit(_handle, false);
+    this->freeResult();
+    int result = mysql_autocommit(_handle, false);
+    if (result)
+        LOG_ERROR("Failed to start transaction: {}", mysql_error(_handle));
+    return result == 0;
 }
 
 bool mg::Mysql::commit()
 {
-    return mysql_commit(_handle);
+    this->freeResult();
+    int res1 = mysql_commit(_handle);
+    if (res1)
+        LOG_ERROR("Failed to commit transaction: {}", mysql_error(_handle));
+    int res2 = mysql_autocommit(_handle, true);
+    if (res2)
+        LOG_ERROR("Failed to commit transaction: {}", mysql_error(_handle));
+    return res1 == 0 && res2 == 0;
 }
 
 bool mg::Mysql::rollback()
 {
-    return mysql_rollback(_handle);
+    this->freeResult();
+    int res1 = mysql_rollback(_handle);
+    if (res1)
+        LOG_ERROR("Failed to rollback transaction: {}", mysql_error(_handle));
+    int res2 = mysql_autocommit(_handle, true);
+    if (res2)
+        LOG_ERROR("Failed to rollback transaction: {}", mysql_error(_handle));
+    return res1 == 0 && res2 == 0;
 }
 
 void mg::Mysql::refresh()
 {
-    _alvieTime = mg::TimeStamp::now();
+    _aliveTime = mg::TimeStamp::now();
 }
 
 mg::TimeStamp mg::Mysql::getVacantTime()
 {
-    return mg::TimeStamp::now() - _alvieTime;
+    return mg::TimeStamp::now() - _aliveTime;
 }
 
 void mg::Mysql::freeResult()

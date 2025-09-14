@@ -179,28 +179,17 @@ namespace mg
 
         template <typename T = std::tuple<>,
                   typename = typename std::enable_if<is_std_tuple<decay_t<T>>::value>::type>
-        bool select(const std::string &sql, T &&condition = T())
+        bool execute(const std::string &sql, T &&params = T())
         {
-            if (!this->doBindAndExec(sql, condition))
+            if (!this->doBindAndExec(sql, params))
                 return false;
-            return this->storeResult();
+            if (sql.find_first_of("SELECT") == 0 ||
+                sql.find_first_of("select") == 0)
+            {
+                return this->storeResult();
+            }
+            return true;
         }
-
-        template <typename T,
-                  typename = typename std::enable_if<is_std_tuple<decay_t<T>>::value>::type>
-        bool insert(const std::string &sql, T &&data = T())
-        {
-            return this->doBindAndExec(sql, data);
-        }
-
-        template <typename T,
-                  typename = typename std::enable_if<is_std_tuple<decay_t<T>>::value>::type>
-        bool update(const std::string &sql, T &&data = T())
-        {
-            return this->doBindAndExec(sql, data);
-        }
-
-        bool query(const std::string &sql);
 
         bool next();
 
@@ -244,7 +233,7 @@ namespace mg
         MYSQL_RES *_res;
         MYSQL_ROW _row;
         MYSQL_FIELD *_field;
-        mg::TimeStamp _alvieTime;
+        mg::TimeStamp _aliveTime;
         MYSQL_STMT *_stmt;
         MYSQL_BIND *_bind_param;
         MYSQL_BIND *_store_bind;
@@ -288,7 +277,14 @@ namespace mg
         }
         else if (std::is_integral<T>::value)
         {
-            this->_bind_param[index].buffer_type = MYSQL_TYPE_LONG;
+            if (std::is_same<T, int8_t>::value || std::is_same<T, uint8_t>::value)
+                this->_bind_param[index].buffer_type = MYSQL_TYPE_TINY;
+            else if (std::is_same<T, int16_t>::value || std::is_same<T, uint16_t>::value)
+                this->_bind_param[index].buffer_type = MYSQL_TYPE_SHORT;
+            else if (std::is_same<T, int32_t>::value || std::is_same<T, uint32_t>::value)
+                this->_bind_param[index].buffer_type = MYSQL_TYPE_LONG;
+            else if (std::is_same<T, int64_t>::value || std::is_same<T, uint64_t>::value)
+                this->_bind_param[index].buffer_type = MYSQL_TYPE_LONGLONG;
             this->_bind_param[index].buffer = &data;
         }
     }

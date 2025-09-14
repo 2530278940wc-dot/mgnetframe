@@ -153,7 +153,7 @@ void mg::MysqlConnectionPool::keepAlive()
         auto front = _queue.front();
         _queue.pop();
         temp.push(front);
-        front->query(sql);
+        front->execute(sql);
         LOG_TRACE("mysql keepalive {}", (void *)front);
     }
     temp.swap(_queue);

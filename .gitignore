@@ -10,6 +10,7 @@ test/zlib-test/**
 test/wss/**
 test/ws/**
 test/http/**
+test/mysql/**
 !/test/**/*.cpp
 !/test/**/*.h
 !/test/**/*.txt
