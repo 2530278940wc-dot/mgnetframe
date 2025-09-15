@@ -17,9 +17,8 @@ mg::TcpServer::~TcpServer()
 {
     for (auto &x : _connectionMemo)
     {
-        TcpConnectionPointer connection(x.second);
-        x.second.reset();
-        connection->getLoop()->run(std::bind(&TcpConnection::connectionDestoryed, connection));
+        mg::EventLoop *loop = x.second->getLoop();
+        loop->run(std::bind(&TcpConnection::connectionDestoryed, std::move(x.second)));
     }
 }
 

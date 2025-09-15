@@ -24,6 +24,10 @@ namespace mg
 
         void listen();
 
+        void enableListen();
+
+        void disableListen();
+
         void setNewConnectionCallBack(const NewConnectionCallBack callback);
 
     private:

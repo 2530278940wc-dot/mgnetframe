@@ -30,8 +30,18 @@ bool mg::Acceptor::isListening()
 void mg::Acceptor::listen()
 {
     this->_listen = true;
-    this->_channel.enableReading();
     this->_socket.listen();
+    this->enableListen();
+}
+
+void mg::Acceptor::enableListen()
+{
+    this->_channel.enableReading();
+}
+
+void mg::Acceptor::disableListen()
+{
+    this->_channel.disableReading();
 }
 
 void mg::Acceptor::setNewConnectionCallBack(const NewConnectionCallBack callback)
