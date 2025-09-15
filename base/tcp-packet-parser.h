@@ -1,12 +1,11 @@
 #ifndef __MG_TCP_PACKET_PARSER__
 #define __MG_TCP_PACKET_PARSER__
 
-#include "singleton.h"
 #include "function-callbacks.h"
 
 namespace mg
 {
-    class TcpPacketParser : public Singleton<mg::TcpPacketParser>
+    class TcpPacketParser
     {
     public:
         /**
@@ -14,17 +13,17 @@ namespace mg
          * @param con 待发送链接
          * @param data 待发送数据
          */
-        bool send(const mg::TcpConnectionPointer con, const std::string &data);
+        static bool send(const mg::TcpConnectionPointer con, const std::string &data);
 
         /**
          * @brief 按边界接受数据（前4字节为头部信息）
          * @param con 待发送链接
          * @param data 待接收数据的存放容器
          */
-        bool receive(const mg::TcpConnectionPointer con, std::string &data);
+        static bool receive(const mg::TcpConnectionPointer con, std::string &data);
 
     private:
-        int headSize = 4;
+        static const int headSize = 4;
     };
 };
 
