@@ -3,7 +3,7 @@ project(mgnetframe)
 
 set(CMAKE_CXX_STANDARD 11)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
-option(ENABLE_DEBUG_MODE "Enable debug mode" ON)
+option(ENABLE_DEBUG_MODE "Enable debug mode" OFF)
 option(ENABLE_ASAN "Enable AddressSanitizer" OFF)
 
 #set all third party lib output dir
