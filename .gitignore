@@ -16,4 +16,5 @@ test/mysql/**
 !/test/**/*.txt
 .lingma/
 
+.github/**
 .github/chatmodes/mgnetframe.chatmode.md
