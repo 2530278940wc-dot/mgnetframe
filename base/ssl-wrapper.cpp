@@ -280,7 +280,7 @@ int mg::SslComponent::send(const void *data, int total, int &saveError)
     {
         saveError = ::SSL_get_error(this->_ssl, ret);
         char *err = ::ERR_error_string(saveError, nullptr);
-        LOG_ERROR("socket[{}] SSL_read error: {}", _socket, err);
+        LOG_ERROR("socket[{}] SSL_read error: {} errno:{}", _socket, err, saveError);
         return -1;
     }
     return ret;

@@ -30,7 +30,11 @@ namespace mg
     class Socket : noncopyable
     {
     public:
-        Socket() : socket_fd(0) {}
+        static int craeteSocket(int domain, int type);
+
+        static bool closeSocket(int socket);
+
+        static std::pair<int, int> getSocketType(int socket);
 
         explicit Socket(int socket_fd);
 
@@ -94,26 +98,17 @@ namespace mg
         void shutDownWrite();
 
         /**
-         * @brief 重置socket
-         */
-        void reset();
-
-        /**
          * @brief 根据套接口得到本地地址
          */
-        static InternetAddress getLocalAddress(int sockfd, bool isIpv6 = false);
+        static InternetAddress getLocalAddress(int sockfd);
 
         /**
          * @brief 根据套接口得到远端地址
          */
-        static InternetAddress getPeerAddress(int sockfd, bool isIpv6 = false);
+        static InternetAddress getPeerAddress(int sockfd);
 
     private:
         int socket_fd;
-
-        int type;
-
-        int domain;
     };
 };
 

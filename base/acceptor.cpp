@@ -6,13 +6,13 @@
 #include <fcntl.h>
 
 mg::Acceptor::Acceptor(int domain, int type, EventLoop *loop, const InternetAddress &listenAddress, bool reusePort)
-    : _loop(loop), _socket(0), _channel(loop, createNonBlockScoket(domain, type)),
+    : _loop(loop), _socket(createNonBlockScoket(domain, type)), _channel(loop, _socket.fd()),
       _vacantFd(::open("/dev/null", O_RDWR | O_CLOEXEC))
 {
     _socket.setReuseAddress(true);
     _socket.bind(listenAddress);
     _channel.setReadCallback(std::bind(&Acceptor::handleReadEvent, this));
-    LOG_DEBUG("EventLoop[{}] Acceptor Socket fd is {}", this->_loop->getLoopName(), this->_socket.fd());
+    LOG_TRACE("EventLoop[{}] new Acceptor[{}]", this->_loop->getLoopName(), this->_socket.fd());
 }
 
 mg::Acceptor::~Acceptor()
@@ -51,10 +51,10 @@ void mg::Acceptor::setNewConnectionCallBack(const NewConnectionCallBack callback
 
 int mg::Acceptor::createNonBlockScoket(int domain, int type)
 {
-    this->_socket.setSocketType(domain, type);
-    if (::fcntl(this->_socket.fd(), F_SETFL, ::fcntl(this->_socket.fd(), F_GETFL, 0) | O_NONBLOCK | O_CLOEXEC) < 0)
-        LOG_ERROR("EventLoop[{}] create nonblocksocket failed", this->_loop->getLoopName());
-    return this->_socket.fd();
+    int sockfd = Socket::craeteSocket(domain, type);
+    if (::fcntl(sockfd, F_SETFL, ::fcntl(sockfd, F_GETFL, 0) | O_NONBLOCK | O_CLOEXEC) < 0)
+        LOG_ERROR("Acceptor[{}] create nonblocksocket failed", sockfd);
+    return sockfd;
 }
 
 void mg::Acceptor::handleReadEvent()
@@ -67,13 +67,13 @@ void mg::Acceptor::handleReadEvent()
             _callback(acceptFd, address);
         else
         {
-            LOG_ERROR("EventLoop[{}] _callback not set", this->_loop->getLoopName());
+            LOG_ERROR("Acceptor[{}] NewConnectionCallBack not set", this->_socket.fd());
             ::close(acceptFd);
         }
     }
     else
     {
-        LOG_ERROR("EventLoop[{}] accept failed", this->_loop->getLoopName());
+        LOG_ERROR("Acceptor[{}] accept failed", this->_socket.fd());
         if (errno == EMFILE)
         {
             LOG_ERROR("EventLoop[{}] no vacant fileDescripter accept new connection", this->_loop->getLoopName());

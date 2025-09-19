@@ -12,7 +12,7 @@ namespace mg
 {
     class EventLoop;
     class SslContext;
-    class TcpClient : public noncopyable
+    class TcpClient : public noncopyable, public std::enable_shared_from_this<TcpClient>
     {
     public:
         TcpClient(int domain, int type, EventLoop *loop, const InternetAddress &address, const std::string &name);

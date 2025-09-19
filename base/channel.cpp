@@ -13,7 +13,7 @@ namespace mg
 mg::Channel::Channel(EventLoop *loop, int fd) : _loop(loop), _fd(fd),
                                                 _events(0), _activeEvents(0),
                                                 _index(newChannel), _tied(false),
-                                                _handleEvent(false)
+                                                _handleEvent(false), _addToLoop(false)
 {
     ;
 }
@@ -21,6 +21,7 @@ mg::Channel::Channel(EventLoop *loop, int fd) : _loop(loop), _fd(fd),
 mg::Channel::~Channel()
 {
     assert(!_handleEvent);
+    assert(!_addToLoop);
     if (_loop->isInOwnerThread())
     {
         assert(!_loop->hasChannel(this));
@@ -29,8 +30,15 @@ mg::Channel::~Channel()
 
 void mg::Channel::handleEvent(TimeStamp receiveTime)
 {
-    std::shared_ptr<void> guard = this->_tie.lock();
-    if (!this->_tied || guard)
+    if (this->_tied)
+    {
+        std::shared_ptr<void> guard = this->_tie.lock();
+        if (guard)
+            handleEventWithGuard(receiveTime);
+        else
+            LOG_WARN("channel[{}] handleEvent called but weak pointer is expired", this->fd());
+    }
+    else
         handleEventWithGuard(receiveTime);
 }
 
@@ -120,14 +128,15 @@ bool mg::Channel::isReading() const
 
 void mg::Channel::disableAllEvents()
 {
-    LOG_TRACE("EventLoop[{}] Channel {} disableAllEvents",
-              this->_loop->getLoopName(), this->_fd);
+    LOG_TRACE("channel[{}] disableAllEvents", this->_fd);
     this->_events = 0;
     this->update();
 }
 
 void mg::Channel::remove()
 {
+    assert(this->isNoneEvent());
+    this->_addToLoop = false;
     this->_loop->removeChannel(this);
 }
 
@@ -146,10 +155,10 @@ void mg::Channel::update()
 {
     if (!this->_loop)
     {
-        LOG_ERROR("EventLoop[{}] Channel {} call update error is nullptr",
-                  this->_loop->getLoopName(), this->_fd);
+        LOG_ERROR("channel[{}] call update error loop is nullptr", this->_fd);
         return;
     }
+    this->_addToLoop = true;
     this->_loop->updateChannel(this);
 }
 
@@ -159,16 +168,12 @@ void mg::Channel::handleEventWithGuard(TimeStamp time)
     // 对方关闭连接会触发EPOLLHUP
     if ((this->_activeEvents & EPOLLHUP) && !(this->_activeEvents & EPOLLIN))
     {
-        LOG_TRACE("EventLoop[{}] Channel {} closed event 0x{:x}",
-                  this->_loop->getLoopName(), this->_fd, this->_activeEvents);
         if (_closeCallback)
             _closeCallback();
     }
 
     if (this->_activeEvents & EPOLLERR)
     {
-        LOG_TRACE("EventLoop[{}] Channel {} error event 0x{:x}",
-                  this->_loop->getLoopName(), this->_fd, this->_activeEvents);
         if (_errorCallback)
             _errorCallback();
     }
@@ -176,8 +181,6 @@ void mg::Channel::handleEventWithGuard(TimeStamp time)
     // EPOLLIN表示普通数据和优先数据可读，EPOLLPRI表示高优先数据可读，EPOLLRDHUP表示TCP连接对方关闭或者对方关闭写端
     if (this->_activeEvents & (EPOLLIN | EPOLLPRI | EPOLLRDHUP))
     {
-        LOG_TRACE("EventLoop[{}] Channel {} read event 0x{:x}",
-                  this->_loop->getLoopName(), this->_fd, this->_activeEvents);
         if (_readCallback)
             _readCallback(time);
     }
@@ -185,8 +188,6 @@ void mg::Channel::handleEventWithGuard(TimeStamp time)
     // 写事件发生，处理可写事件
     if (this->_activeEvents & EPOLLOUT)
     {
-        LOG_TRACE("EventLoop[{}] Channel {} write event 0x{:x}",
-                  this->_loop->getLoopName(), this->_fd, this->_activeEvents);
         if (_writeCallback)
             _writeCallback();
     }

@@ -1,23 +1,8 @@
 #include "socket.h"
 #include "log.h"
 
-mg::Socket::Socket(int socket_fd)
-    : socket_fd(socket_fd), type(0),
-      domain(0)
+int mg::Socket::craeteSocket(int domain, int type)
 {
-    ;
-}
-
-mg::Socket::~Socket()
-{
-    ::close(this->socket_fd);
-}
-
-bool mg::Socket::setSocketType(int domain, int type)
-{
-    this->type = type;
-    this->domain = domain;
-
     switch (domain)
     {
     case IPV4_DOMAIN:
@@ -28,7 +13,7 @@ bool mg::Socket::setSocketType(int domain, int type)
         break;
     default:
         LOG_ERROR("Unknown domain: {}", domain);
-        return false;
+        return -1;
     }
 
     switch (type)
@@ -41,16 +26,46 @@ bool mg::Socket::setSocketType(int domain, int type)
         break;
     default:
         LOG_ERROR("Unknown socket type: {}", type);
-        return false;
+        return -1;
     }
 
-    socket_fd = ::socket(domain, type, 0);
-    if (socket_fd == -1)
-        LOG_ERROR("socket error");
-    else
-        LOG_DEBUG("New scoket fd[{}]", socket_fd);
+    return ::socket(domain, type, 0);
+}
 
-    return socket_fd != -1;
+bool mg::Socket::closeSocket(int socket_fd)
+{
+    int ret = ::close(socket_fd);
+    LOG_TRACE("close socket: {}", socket_fd);
+    if (ret != 0)
+        LOG_ERROR("scoket[{}] close error: {}", socket_fd, ::strerror(errno));
+    return ret == 0;
+}
+
+std::pair<int, int> mg::Socket::getSocketType(int socket)
+{
+    std::pair<int, int> ret;
+    socklen_t type_len = sizeof(ret.first);
+    if (::getsockopt(socket, SOL_SOCKET, SO_TYPE, &ret.first, &type_len))
+        LOG_ERROR("socket[{}] getsockopt error: {}", socket, ::strerror(errno));
+
+    struct sockaddr_storage addr;
+    socklen_t addr_len = sizeof(addr);
+    if (getsockname(socket, (struct sockaddr *)&addr, &addr_len))
+        LOG_ERROR("socket[{}] getsockname error: {}", socket, ::strerror(errno));
+    else
+        ret.second = addr.ss_family;
+    return ret;
+}
+
+mg::Socket::Socket(int socket_fd)
+    : socket_fd(socket_fd)
+{
+    ;
+}
+
+mg::Socket::~Socket()
+{
+    closeSocket(socket_fd);
 }
 
 bool mg::Socket::bind(const InternetAddress &address)
@@ -63,7 +78,7 @@ bool mg::Socket::bind(const InternetAddress &address)
 
     if (ret == -1)
     {
-        LOG_ERROR("[{}]: {}", this->socket_fd, strerror(errno));
+        LOG_ERROR("socket[{}] {}", this->socket_fd, strerror(errno));
         return false;
     }
     return true;
@@ -73,7 +88,7 @@ bool mg::Socket::listen()
 {
     if (::listen(this->socket_fd, SOMAXCONN) == -1)
     {
-        LOG_ERROR("[{}]: {}", this->socket_fd, strerror(errno));
+        LOG_ERROR("socket[{}] {}", this->socket_fd, strerror(errno));
         return false;
     }
     return true;
@@ -81,9 +96,10 @@ bool mg::Socket::listen()
 
 int mg::Socket::accept(InternetAddress *peer_address)
 {
+    auto type = getSocketType(this->socket_fd);
     int connnect_fd = -1;
     socklen_t len;
-    if (this->domain == IPV4_DOMAIN)
+    if (type.second == AF_INET6)
     {
         sockaddr_in address;
         len = sizeof(address);
@@ -104,7 +120,7 @@ int mg::Socket::accept(InternetAddress *peer_address)
     }
 
     if (connnect_fd == -1)
-        LOG_ERROR("[{}]: {}", this->socket_fd, strerror(errno));
+        LOG_ERROR("socket[{}] {}", this->socket_fd, strerror(errno));
 
     return connnect_fd;
 }
@@ -136,19 +152,14 @@ void mg::Socket::setKeepLive(bool on)
 void mg::Socket::shutDownWrite()
 {
     if (::shutdown(this->socket_fd, SHUT_WR) < 0)
-        LOG_ERROR("[{}] {}", this->socket_fd, ::strerror(errno));
+        LOG_ERROR("socket[{}] {}", this->socket_fd, ::strerror(errno));
 }
 
-void mg::Socket::reset()
+mg::InternetAddress mg::Socket::getLocalAddress(int sockfd)
 {
-    ::close(this->socket_fd);
-    this->socket_fd = 0;
-}
-
-mg::InternetAddress mg::Socket::getLocalAddress(int sockfd, bool isIpv6)
-{
+    auto type = getSocketType(sockfd);
     InternetAddress address;
-    if (isIpv6)
+    if (type.second == AF_INET6)
     {
         sockaddr_in6 &address6 = address._address._address6;
         ::memset(&address6, 0, sizeof(address6));
@@ -167,10 +178,11 @@ mg::InternetAddress mg::Socket::getLocalAddress(int sockfd, bool isIpv6)
     return std::move(address);
 }
 
-mg::InternetAddress mg::Socket::getPeerAddress(int sockfd, bool isIpv6)
+mg::InternetAddress mg::Socket::getPeerAddress(int sockfd)
 {
+    auto type = getSocketType(sockfd);
     InternetAddress address;
-    if (isIpv6)
+    if (type.second == AF_INET6)
     {
         sockaddr_in6 &address6 = address._address._address6;
         ::memset(&address6, 0, sizeof(address6));

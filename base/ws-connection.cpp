@@ -326,13 +326,14 @@ void mg::ws::WebSocketConnection::upgrade()
     request.setHeader("server", "mgnetframe");
     this->mg::TcpConnection::send(request.request());
 
-    auto self = shared_from_this();
+    std::weak_ptr<WebSocketConnection> self = shared_from_this();
     this->runAfter(WS_HANDSHAKE_TIMEOUT, [self]()
                    {
-                       if (self->_hasUpdate)
+                       auto owner = self.lock();
+                       if (!owner || owner->_hasUpdate)
                            return;
-                       self->forceClose();
-                       LOG_ERROR("{} handshake timeout", self->name()); //
+                       owner->forceClose();
+                       LOG_ERROR("{} handshake timeout", owner->name()); //
                    });
 }
 

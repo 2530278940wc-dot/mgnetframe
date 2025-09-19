@@ -14,7 +14,7 @@ namespace mg
 };
 
 mg::TcpClient::TcpClient(int domain, int type, EventLoop *loop, const InternetAddress &address, const std::string &name)
-    : _loop(loop), _name(name), _connected(false), _connector(new Connector(domain, type, _loop, address)),
+    : _loop(loop), _name(name), _connected(false), _connector(new Connector(domain, type, _loop, address, name)),
       _isIpv6(address.isIpv6()), _connectionID(0), _retry(false)
 {
     _connector->setNewConnectionCallback(std::bind(&TcpClient::newConnection, this, std::placeholders::_1));
@@ -22,7 +22,7 @@ mg::TcpClient::TcpClient(int domain, int type, EventLoop *loop, const InternetAd
 
 mg::TcpClient::~TcpClient()
 {
-    LOG_DEBUG("{} called ~TcpClient()", this->_connector->getAddress().toIpPort());
+    LOG_TRACE("{} called ~TcpClient()", this->_name);
     TcpConnectionPointer connection;
     bool unique = false;
     {
@@ -46,8 +46,9 @@ mg::TcpClient::~TcpClient()
 
 void mg::TcpClient::connect()
 {
-    LOG_DEBUG("connecting to {}", _connector->getAddress().toIpPort());
+    LOG_DEBUG("client {} connecting to {}", this->_name, _connector->getAddress().toIpPort());
     _connected = true;
+    _connector->tie(shared_from_this());
     _connector->start();
 }
 
@@ -55,6 +56,7 @@ void mg::TcpClient::stop()
 {
     _connected = false;
     _connector->stop();
+    this->disableRetry();
 }
 
 void mg::TcpClient::disconnect()
@@ -157,7 +159,7 @@ void mg::TcpClient::removeConntction(const TcpConnectionPointer &connection)
     _loop->push(std::bind(&TcpConnection::connectionDestoryed, connection));
     if (_retry && _connected)
     {
-        LOG_INFO("client reconnect to {}", _connector->getAddress().toIpPort());
+        LOG_INFO("client {} reconnect to {}", this->_name, _connector->getAddress().toIpPort());
         _connector->restart();
     }
 }

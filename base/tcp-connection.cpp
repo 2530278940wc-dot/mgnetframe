@@ -20,7 +20,7 @@ mg::TcpConnection::TcpConnection(EventLoop *loop, const std::string &name, int s
 
 mg::TcpConnection::~TcpConnection()
 {
-    LOG_TRACE("{} called ~TcpConnection()", this->_name);
+    LOG_TRACE("{} called ~TcpConnection() socket[{}]", this->_name, this->_socket->fd());
     assert(_state == DISCONNECTED);
 }
 
@@ -139,7 +139,7 @@ mg::TimerId mg::TcpConnection::runAt(TimeStamp time, std::function<void()> callb
     this->enableRecycleClear();
     mg::TimerId id = this->_loop->runAt(time, std::move(callback));
     this->_timerIds.emplace_back(std::move(id), id._timer->expiration());
-    LOG_DEBUG("{} runAt new TimerId {}", this->name(), id._sequence);
+    LOG_TRACE("{} runAt new TimerId {}", this->name(), id._sequence);
     return this->_timerIds.back().first;
 }
 
@@ -148,7 +148,7 @@ mg::TimerId mg::TcpConnection::runAfter(double delay, std::function<void()> call
     this->enableRecycleClear();
     mg::TimerId id = this->_loop->runAfter(delay, std::move(callback));
     this->_timerIds.emplace_back(std::move(id), id._timer->expiration());
-    LOG_DEBUG("{} runAfter new TimerId {}", this->name(), id._sequence);
+    LOG_TRACE("{} runAfter new TimerId {}", this->name(), id._sequence);
     return this->_timerIds.back().first;
 }
 
@@ -157,7 +157,7 @@ mg::TimerId mg::TcpConnection::runEvery(double interval, std::function<void()> c
     this->enableRecycleClear();
     mg::TimerId id = this->_loop->runEvery(interval, std::move(callback));
     this->_timerIds.emplace_back(std::move(id), mg::TimeStamp());
-    LOG_DEBUG("{} runEvery new TimerId {}", this->name(), id._sequence);
+    LOG_TRACE("{} runEvery new TimerId {}", this->name(), id._sequence);
     return this->_timerIds.back().first;
 }
 
@@ -312,7 +312,7 @@ void mg::TcpConnection::sendInOwnerLoop(const void *data, int len)
     int remain = len, hasWrite = 0;
     if (_state == DISCONNECTED)
     {
-        LOG_ERROR("[{}] disconnected");
+        LOG_ERROR("{} disconnected but still need send data", this->_name);
         return;
     }
 
@@ -343,7 +343,10 @@ void mg::TcpConnection::sendInOwnerLoop(const void *data, int len)
         {
             hasWrite = 0;
             if (this->_sslComponent)
-                this->handleSslError(saveError);
+            {
+                if (!this->handleSslError(saveError))
+                    hasError = true;
+            }
             else
             {
                 if ((errno != EWOULDBLOCK) && (errno == EPIPE || errno == ECONNRESET))
@@ -467,12 +470,18 @@ bool mg::TcpConnection::doHandshake()
     return false;
 }
 
-void mg::TcpConnection::handleSslError(int error)
+bool mg::TcpConnection::handleSslError(int error)
 {
 #ifdef MG_HAVE_OPENSSL
     switch (error)
     {
     case SSL_ERROR_NONE:
+    case SSL_ERROR_ZERO_RETURN:
+        if (this->_sslComponent &&
+            this->_sslComponent->shutdown() != SslComponent::SHUTDOWN_STATE::SHUTDOWN_COMPLETE)
+        {
+            LOG_WARN("{} SSL shutdown not complete but closed", this->_name);
+        }
         this->handleClose();
         break;
     case SSL_ERROR_WANT_READ:
@@ -486,7 +495,8 @@ void mg::TcpConnection::handleSslError(int error)
         break;
     default:
         this->forceClose();
-        break;
+        return false;
     }
+    return true;
 #endif
 }

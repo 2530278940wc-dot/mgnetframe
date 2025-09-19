@@ -19,7 +19,7 @@ namespace mg
     static IgonoreSignalPipe ignoreSignalPipe;
 }
 
-__thread mg::EventLoop *t_loopInThisThread = nullptr;
+thread_local mg::EventLoop *t_loopInThisThread = nullptr;
 const int waitTime = 10000;
 
 mg::EventLoop::EventLoop(const std::string &name) : _name(name), _epoller(this),
@@ -66,7 +66,7 @@ void mg::EventLoop::quit()
     this->_timeQueue->clear();
     this->_quit = true;
     this->wakeup();
-    LOG_DEBUG("EventLoop[{}] quit", this->_name.c_str());
+    LOG_INFO("EventLoop[{}] quit", this->_name.c_str());
 }
 
 void mg::EventLoop::wakeup()
@@ -139,10 +139,10 @@ int mg::EventLoop::createEventFd()
     int ret = ::eventfd(0, EFD_NONBLOCK | EFD_CLOEXEC);
     if (ret < 0)
     {
-        LOG_ERROR("EventLoop[{}] eventFd error: {}", this->_name, strerror(errno));
+        LOG_ERROR("EventLoop[{}] create event fd error: {}", this->_name, strerror(errno));
         return ret;
     }
-    LOG_INFO("EventLoop[{}] New wakeup fd {}", this->_name, ret);
+    LOG_TRACE("EventLoop[{}] new event fd {}", this->_name, ret);
     return ret;
 }
 

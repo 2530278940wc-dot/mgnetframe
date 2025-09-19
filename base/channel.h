@@ -165,6 +165,8 @@ namespace mg
         bool _tied;
 
         bool _handleEvent;
+
+        bool _addToLoop;
     };
 };
 

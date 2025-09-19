@@ -25,7 +25,7 @@ mg::Timer::Timer(TimerCallback cb, TimeStamp time, double interval)
 
 mg::Timer::~Timer()
 {
-    LOG_TRACE("Timer called ~Timer()");
+    LOG_TRACE("timer[{}] called ~Timer()", this->_id);
 }
 
 void mg::Timer::run()

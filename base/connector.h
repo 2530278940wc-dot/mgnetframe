@@ -13,10 +13,13 @@ namespace mg
 {
     class EventLoop;
     class Channel;
+    class TcpClient;
     class Connector : noncopyable, public std::enable_shared_from_this<Connector>
     {
     public:
-        Connector(int domain, int type, EventLoop *loop, const InternetAddress &address);
+        Connector(int domain, int type, EventLoop *loop, const InternetAddress &address, const std::string &name);
+
+        ~Connector();
 
         void setNewConnectionCallback(const std::function<void(int sockfd)> &callback);
 
@@ -27,6 +30,8 @@ namespace mg
         void restart();
 
         const InternetAddress &getAddress() const;
+
+        void tie(const std::shared_ptr<TcpClient> &owner);
 
     private:
         enum State
@@ -45,7 +50,7 @@ namespace mg
 
         void connect();
 
-        void connecting();
+        void connecting(int sockfd);
 
         void setState(State state);
 
@@ -57,7 +62,7 @@ namespace mg
 
         void handleError();
 
-        void retry();
+        void retry(int socket);
 
         int createNonBlockScoket(int domain, int type);
 
@@ -69,8 +74,9 @@ namespace mg
         std::function<void(int sockfd)> _callback;
         int _domain; // 创建sockfd时的类型
         int _type;   // 创建sockfd时的类型
-        Socket _socket;
         int _retryMileSeconds;
+        std::string _name;
+        std::weak_ptr<TcpClient> _tie;
     };
 };
 

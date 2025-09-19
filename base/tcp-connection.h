@@ -211,8 +211,9 @@ namespace mg
         /**
          * @brief 根据SSL错误码处理响应错误
          * @param error SSL错误码
+         * @return true 难以修复的 false 可修复
          */
-        void handleSslError(int error);
+        bool handleSslError(int error);
 
         int _highWaterMark;                                           // 高水位阈值
         EventLoop *_loop;                                             // 所属的事件循环
