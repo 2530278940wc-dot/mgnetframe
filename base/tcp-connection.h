@@ -48,7 +48,7 @@ namespace mg
 
         bool connected();
 
-        void shutdown();
+        virtual void shutdown();
 
         void forceClose();
 

@@ -22,9 +22,6 @@ mg::TcpClient::TcpClient(int domain, int type, EventLoop *loop, const InternetAd
 
 mg::TcpClient::~TcpClient()
 {
-    if (!_connected)
-        return;
-
     LOG_DEBUG("{} called ~TcpClient()", this->_connector->getAddress().toIpPort());
     TcpConnectionPointer connection;
     bool unique = false;
@@ -57,8 +54,6 @@ void mg::TcpClient::connect()
 void mg::TcpClient::stop()
 {
     _connected = false;
-    if (_connection)
-        _connection->forceClose();
     _connector->stop();
 }
 

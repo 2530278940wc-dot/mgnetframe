@@ -65,10 +65,7 @@ void mg::TcpConnection::shutdown()
     if (_state == CONNECTED)
     {
         this->setConnectionState(DISCONNECTING);
-        if (this->_sslComponent)
-            this->_sslComponent->shutdown();
-        else
-            _loop->run(std::bind(&TcpConnection::shutDownInOwnerLoop, this));
+        _loop->run(std::bind(&TcpConnection::shutDownInOwnerLoop, this));
     }
 }
 
@@ -124,6 +121,7 @@ void mg::TcpConnection::connectionDestoryed()
             this->_connectionCallback(shared_from_this());
     }
     this->_channel->remove();
+    this->clearTimer();
 }
 
 void mg::TcpConnection::setUserConnectionState(int state)
@@ -235,6 +233,8 @@ void mg::TcpConnection::handleRead(TimeStamp time)
 
 void mg::TcpConnection::handleClose()
 {
+    assert(_loop->isInOwnerThread());
+    assert(_state == CONNECTED || _state == DISCONNECTING);
     this->setConnectionState(DISCONNECTED);
     this->_channel->disableAllEvents();
     this->clearTimer();
@@ -293,8 +293,14 @@ void mg::TcpConnection::handleWrite()
 
 void mg::TcpConnection::shutDownInOwnerLoop()
 {
+    this->clearTimer();
     if (!_channel->isWriting())
-        _socket->shutDownWrite();
+    {
+        if (this->_sslComponent)
+            this->_sslComponent->shutdown();
+        else
+            this->_socket->shutDownWrite();
+    }
 }
 
 void mg::TcpConnection::sendInOwnerLoop(const void *data, int len)
@@ -386,6 +392,7 @@ void mg::TcpConnection::clearTimer()
 {
     for (auto &x : this->_timerIds)
         this->_loop->cancel(x.first);
+    this->_timerIds.clear();
 }
 
 void mg::TcpConnection::recycleClear()

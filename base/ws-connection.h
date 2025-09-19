@@ -135,7 +135,7 @@ namespace mg
 
             void setWriteCompleteCallback(WsWriteCompleteCallback callback);
 
-            void shutdown();
+            void shutdown() override;
 
         private:
             void onRead(TimeStamp time) override;
