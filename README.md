@@ -49,7 +49,7 @@ mgnetframe 网络框架是在参考 [muduo](https://github.com/chenshuo/muduo) �
 
 ```bash
 # 克隆仓库
-$ git clone https://github.com/yourname/mgnetframe.git
+$ git clone https://github.com/253027/mgnetframe
 $ cd mgnetframe
 
 # 创建构建目录
