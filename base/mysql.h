@@ -183,11 +183,8 @@ namespace mg
         {
             if (!this->doBindAndExec(sql, params))
                 return false;
-            if (sql.find_first_of("SELECT") == 0 ||
-                sql.find_first_of("select") == 0)
-            {
+            if (sql.find("SELECT") == 0 || sql.find("select") == 0)
                 return this->storeResult();
-            }
             return true;
         }
 
